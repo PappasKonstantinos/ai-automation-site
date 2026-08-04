@@ -205,6 +205,41 @@
             color: #06b6d4;
         }
 
+        /* Component Category Tabs */
+        .component-tabs {
+            display: flex;
+            margin-bottom: 15px;
+            border-bottom: 1px solid rgba(6, 182, 212, 0.2);
+        }
+
+        .component-tab {
+            flex: 1;
+            padding: 10px 6px;
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 12px;
+            color: #64748b;
+            transition: all 0.3s;
+            position: relative;
+        }
+
+        .component-tab.active {
+            color: #06b6d4;
+        }
+
+        .component-tab.active::after {
+            content: '';
+            position: absolute;
+            bottom: -1px;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: linear-gradient(90deg, #06b6d4, #10b981);
+            box-shadow: 0 0 10px rgba(6, 182, 212, 0.5);
+        }
+
         /* Components Library */
         .component-library {
             display: flex;
@@ -995,6 +1030,10 @@
                 <span class="panel-icon">📦</span>
                 <h2 class="panel-title" id="componentsTitle">Components</h2>
             </div>
+            <div class="component-tabs">
+                <button class="component-tab active" id="tabSmartHome" onclick="switchComponentTab('smart-home')">🏠 <span id="tabSmartHomeText">Smart Home</span></button>
+                <button class="component-tab" id="tabIndustrial" onclick="switchComponentTab('industrial')">🏭 <span id="tabIndustrialText">Industrial PLC</span></button>
+            </div>
             <div class="component-library" id="componentLibrary">
                 <!-- Components will be populated by JavaScript -->
             </div>
@@ -1315,28 +1354,67 @@
         let currentProjectId = null;
         let currentLang = 'en';
         let dataPerSec = 0;
+        let currentComponentTab = 'smart-home';
 
         // ==================== COMPONENT DEFINITIONS ====================
         const componentTypes = {
             en: [
-                { id: 'temp-sensor', icon: '🌡️', name: 'Temperature Sensor', desc: 'Monitors temperature', type: 'sensor', unit: '°C' },
-                { id: 'humidity-sensor', icon: '💧', name: 'Humidity Sensor', desc: 'Monitors humidity', type: 'sensor', unit: '%' },
-                { id: 'motion-sensor', icon: '👁️', name: 'Motion Detector', desc: 'Detects movement', type: 'sensor', unit: '' },
-                { id: 'plc', icon: '🖥️', name: 'PLC Controller', desc: 'Siemens S7-1200', type: 'controller', unit: '' },
-                { id: 'gateway', icon: '📡', name: 'IoT Gateway', desc: 'MQTT/Modbus', type: 'gateway', unit: '' },
-                { id: 'motor', icon: '⚙️', name: 'Motor/Actuator', desc: 'Controls movement', type: 'actuator', unit: 'RPM' },
-                { id: 'valve', icon: '🔧', name: 'Valve', desc: 'Flow control', type: 'actuator', unit: '%' },
-                { id: 'alarm', icon: '🚨', name: 'Alarm System', desc: 'Alert notifications', type: 'output', unit: '' }
+                // ---- Existing (category: both) ----
+                { id: 'temp-sensor', icon: '🌡️', name: 'Temperature Sensor', desc: 'Monitors temperature', type: 'sensor', unit: '°C', role: 'source', category: 'both', events: ['temperatureChanged'], actions: [] },
+                { id: 'humidity-sensor', icon: '💧', name: 'Humidity Sensor', desc: 'Monitors humidity', type: 'sensor', unit: '%', role: 'source', category: 'both', events: ['humidityChanged'], actions: [] },
+                { id: 'motion-sensor', icon: '👁️', name: 'Motion Detector', desc: 'Detects movement', type: 'sensor', unit: '', role: 'source', category: 'both', events: ['motionDetected', 'motionCleared'], actions: [] },
+                { id: 'plc', icon: '🖥️', name: 'PLC Controller', desc: 'Siemens S7-1200', type: 'controller', unit: '', role: 'both', category: 'both', events: ['stateChanged'], actions: ['setOutput'] },
+                { id: 'gateway', icon: '📡', name: 'IoT Gateway', desc: 'MQTT/Modbus', type: 'gateway', unit: '', role: 'both', category: 'both', events: ['messageReceived'], actions: ['publish'] },
+                { id: 'motor', icon: '⚙️', name: 'Motor/Actuator', desc: 'Controls movement', type: 'actuator', unit: 'RPM', role: 'target', category: 'both', events: ['stateChanged'], actions: ['start', 'stop', 'setSpeed'] },
+                { id: 'valve', icon: '🔧', name: 'Valve', desc: 'Flow control', type: 'actuator', unit: '%', role: 'target', category: 'both', events: ['stateChanged'], actions: ['open', 'close', 'setPosition'] },
+                { id: 'alarm', icon: '🚨', name: 'Alarm System', desc: 'Alert notifications', type: 'output', unit: '', role: 'target', category: 'both', events: ['triggered', 'cleared'], actions: ['trigger', 'clear'] },
+
+                // ---- Smart Home ----
+                { id: 'button', icon: '🔘', name: 'Button', desc: 'Momentary press trigger', type: 'sensor', unit: null, role: 'source', category: 'smart-home', events: ['press'], actions: [] },
+                { id: 'switch', icon: '🎚️', name: 'Switch', desc: 'Toggle on/off state', type: 'sensor', unit: null, role: 'source', category: 'smart-home', events: ['turnedOn', 'turnedOff'], actions: ['setState'] },
+                { id: 'timer', icon: '⏱️', name: 'Timer', desc: 'Countdown / interval timer', type: 'controller', unit: 's', role: 'both', category: 'smart-home', events: ['tick', 'elapsed'], actions: ['start', 'stop', 'reset'] },
+                { id: 'lamp', icon: '💡', name: 'Lamp', desc: 'Smart light bulb', type: 'actuator', unit: '%', role: 'target', category: 'smart-home', events: ['stateChanged'], actions: ['turnOn', 'turnOff', 'setBrightness'] },
+                { id: 'smart-plug', icon: '🔌', name: 'Smart Plug', desc: 'Controls power to devices', type: 'actuator', unit: 'W', role: 'target', category: 'smart-home', events: ['stateChanged', 'powerReading'], actions: ['turnOn', 'turnOff'] },
+                { id: 'door-lock', icon: '🔒', name: 'Door Lock', desc: 'Smart door lock', type: 'output', unit: null, role: 'target', category: 'smart-home', events: ['locked', 'unlocked'], actions: ['lock', 'unlock'] },
+                { id: 'thermostat', icon: '🎛️', name: 'Thermostat', desc: 'Reads & targets room temperature', type: 'sensor', unit: '°C', role: 'source', category: 'smart-home', events: ['temperatureChanged', 'targetReached'], actions: ['setTarget'] },
+
+                // ---- Industrial PLC ----
+                { id: 'digital-input', icon: '📥', name: 'Digital Input', desc: 'Binary ON/OFF input signal', type: 'sensor', unit: null, role: 'source', category: 'industrial', events: ['high', 'low'], actions: [] },
+                { id: 'digital-output', icon: '📤', name: 'Digital Output/Relay', desc: 'Binary ON/OFF output signal', type: 'actuator', unit: null, role: 'target', category: 'industrial', events: ['stateChanged'], actions: ['setHigh', 'setLow'] },
+                { id: 'analog-input', icon: '📊', name: 'Analog Input', desc: 'Reads continuous value (4-20mA/0-10V)', type: 'sensor', unit: 'mA', role: 'source', category: 'industrial', events: ['value'], actions: [] },
+                { id: 'analog-output', icon: '📈', name: 'Analog Output', desc: 'Outputs continuous control value', type: 'actuator', unit: 'mA', role: 'target', category: 'industrial', events: ['stateChanged'], actions: ['setValue'] },
+                { id: 'contactor', icon: '⚡', name: 'Contactor', desc: 'Heavy-duty electrical switch', type: 'actuator', unit: null, role: 'target', category: 'industrial', events: ['stateChanged'], actions: ['engage', 'disengage'] },
+                { id: 'proximity-sensor', icon: '🧲', name: 'Proximity Sensor', desc: 'Detects nearby objects', type: 'sensor', unit: null, role: 'source', category: 'industrial', events: ['objectDetected', 'objectCleared'], actions: [] },
+                { id: 'push-button', icon: '🔴', name: 'Push Button (Industrial)', desc: 'Panel-mounted momentary pushbutton', type: 'sensor', unit: null, role: 'source', category: 'industrial', events: ['pressed', 'released'], actions: [] }
             ],
             gr: [
-                { id: 'temp-sensor', icon: '🌡️', name: 'Αισθητήρας Θερμοκρασίας', desc: 'Μετρά θερμοκρασία', type: 'sensor', unit: '°C' },
-                { id: 'humidity-sensor', icon: '💧', name: 'Αισθητήρας Υγρασίας', desc: 'Μετρά υγρασία', type: 'sensor', unit: '%' },
-                { id: 'motion-sensor', icon: '👁️', name: 'Ανιχνευτής Κίνησης', desc: 'Εντοπίζει κίνηση', type: 'sensor', unit: '' },
-                { id: 'plc', icon: '🖥️', name: 'Ελεγκτής PLC', desc: 'Siemens S7-1200', type: 'controller', unit: '' },
-                { id: 'gateway', icon: '📡', name: 'Πύλη IoT', desc: 'MQTT/Modbus', type: 'gateway', unit: '' },
-                { id: 'motor', icon: '⚙️', name: 'Κινητήρας', desc: 'Έλεγχος κίνησης', type: 'actuator', unit: 'RPM' },
-                { id: 'valve', icon: '🔧', name: 'Βαλβίδα', desc: 'Έλεγχος ροής', type: 'actuator', unit: '%' },
-                { id: 'alarm', icon: '🚨', name: 'Συναγερμός', desc: 'Ειδοποιήσεις', type: 'output', unit: '' }
+                // ---- Existing (category: both) ----
+                { id: 'temp-sensor', icon: '🌡️', name: 'Αισθητήρας Θερμοκρασίας', desc: 'Μετρά θερμοκρασία', type: 'sensor', unit: '°C', role: 'source', category: 'both', events: ['temperatureChanged'], actions: [] },
+                { id: 'humidity-sensor', icon: '💧', name: 'Αισθητήρας Υγρασίας', desc: 'Μετρά υγρασία', type: 'sensor', unit: '%', role: 'source', category: 'both', events: ['humidityChanged'], actions: [] },
+                { id: 'motion-sensor', icon: '👁️', name: 'Ανιχνευτής Κίνησης', desc: 'Εντοπίζει κίνηση', type: 'sensor', unit: '', role: 'source', category: 'both', events: ['motionDetected', 'motionCleared'], actions: [] },
+                { id: 'plc', icon: '🖥️', name: 'Ελεγκτής PLC', desc: 'Siemens S7-1200', type: 'controller', unit: '', role: 'both', category: 'both', events: ['stateChanged'], actions: ['setOutput'] },
+                { id: 'gateway', icon: '📡', name: 'Πύλη IoT', desc: 'MQTT/Modbus', type: 'gateway', unit: '', role: 'both', category: 'both', events: ['messageReceived'], actions: ['publish'] },
+                { id: 'motor', icon: '⚙️', name: 'Κινητήρας', desc: 'Έλεγχος κίνησης', type: 'actuator', unit: 'RPM', role: 'target', category: 'both', events: ['stateChanged'], actions: ['start', 'stop', 'setSpeed'] },
+                { id: 'valve', icon: '🔧', name: 'Βαλβίδα', desc: 'Έλεγχος ροής', type: 'actuator', unit: '%', role: 'target', category: 'both', events: ['stateChanged'], actions: ['open', 'close', 'setPosition'] },
+                { id: 'alarm', icon: '🚨', name: 'Συναγερμός', desc: 'Ειδοποιήσεις', type: 'output', unit: '', role: 'target', category: 'both', events: ['triggered', 'cleared'], actions: ['trigger', 'clear'] },
+
+                // ---- Smart Home ----
+                { id: 'button', icon: '🔘', name: 'Κουμπί', desc: 'Στιγμιαίο πάτημα', type: 'sensor', unit: null, role: 'source', category: 'smart-home', events: ['press'], actions: [] },
+                { id: 'switch', icon: '🎚️', name: 'Διακόπτης', desc: 'Εναλλαγή ενεργό/ανενεργό', type: 'sensor', unit: null, role: 'source', category: 'smart-home', events: ['turnedOn', 'turnedOff'], actions: ['setState'] },
+                { id: 'timer', icon: '⏱️', name: 'Χρονοδιακόπτης', desc: 'Χρονόμετρο μέτρησης', type: 'controller', unit: 's', role: 'both', category: 'smart-home', events: ['tick', 'elapsed'], actions: ['start', 'stop', 'reset'] },
+                { id: 'lamp', icon: '💡', name: 'Λάμπα', desc: 'Έξυπνος λαμπτήρας', type: 'actuator', unit: '%', role: 'target', category: 'smart-home', events: ['stateChanged'], actions: ['turnOn', 'turnOff', 'setBrightness'] },
+                { id: 'smart-plug', icon: '🔌', name: 'Έξυπνη Πρίζα', desc: 'Ελέγχει την τροφοδοσία συσκευών', type: 'actuator', unit: 'W', role: 'target', category: 'smart-home', events: ['stateChanged', 'powerReading'], actions: ['turnOn', 'turnOff'] },
+                { id: 'door-lock', icon: '🔒', name: 'Κλειδαριά Πόρτας', desc: 'Έξυπνη κλειδαριά πόρτας', type: 'output', unit: null, role: 'target', category: 'smart-home', events: ['locked', 'unlocked'], actions: ['lock', 'unlock'] },
+                { id: 'thermostat', icon: '🎛️', name: 'Θερμοστάτης', desc: 'Μετρά και ρυθμίζει θερμοκρασία', type: 'sensor', unit: '°C', role: 'source', category: 'smart-home', events: ['temperatureChanged', 'targetReached'], actions: ['setTarget'] },
+
+                // ---- Industrial PLC ----
+                { id: 'digital-input', icon: '📥', name: 'Ψηφιακή Είσοδος', desc: 'Δυαδικό σήμα εισόδου ON/OFF', type: 'sensor', unit: null, role: 'source', category: 'industrial', events: ['high', 'low'], actions: [] },
+                { id: 'digital-output', icon: '📤', name: 'Ψηφιακή Έξοδος/Ρελέ', desc: 'Δυαδικό σήμα εξόδου ON/OFF', type: 'actuator', unit: null, role: 'target', category: 'industrial', events: ['stateChanged'], actions: ['setHigh', 'setLow'] },
+                { id: 'analog-input', icon: '📊', name: 'Αναλογική Είσοδος', desc: 'Διαβάζει συνεχή τιμή (4-20mA/0-10V)', type: 'sensor', unit: 'mA', role: 'source', category: 'industrial', events: ['value'], actions: [] },
+                { id: 'analog-output', icon: '📈', name: 'Αναλογική Έξοδος', desc: 'Στέλνει συνεχή τιμή ελέγχου', type: 'actuator', unit: 'mA', role: 'target', category: 'industrial', events: ['stateChanged'], actions: ['setValue'] },
+                { id: 'contactor', icon: '⚡', name: 'Επαφέας', desc: 'Ηλεκτρικός διακόπτης ισχύος', type: 'actuator', unit: null, role: 'target', category: 'industrial', events: ['stateChanged'], actions: ['engage', 'disengage'] },
+                { id: 'proximity-sensor', icon: '🧲', name: 'Αισθητήρας Εγγύτητας', desc: 'Ανιχνεύει κοντινά αντικείμενα', type: 'sensor', unit: null, role: 'source', category: 'industrial', events: ['objectDetected', 'objectCleared'], actions: [] },
+                { id: 'push-button', icon: '🔴', name: 'Μπουτόν (Βιομηχανικό)', desc: 'Βιομηχανικό μπουτόν στιγμιαίας λειτουργίας', type: 'sensor', unit: null, role: 'source', category: 'industrial', events: ['pressed', 'released'], actions: [] }
             ]
         };
 
@@ -1370,6 +1448,8 @@
                 authBtnText: 'Sign In',
                 logoutText: 'Logout',
                 componentsTitle: 'Components',
+                tabSmartHomeText: 'Smart Home',
+                tabIndustrialText: 'Industrial PLC',
                 workspaceTitle: 'Workspace',
                 simulateBtnText: 'Start',
                 stopBtnText: 'Stop',
@@ -1436,6 +1516,8 @@
                 authBtnText: 'Σύνδεση',
                 logoutText: 'Αποσύνδεση',
                 componentsTitle: 'Εξαρτήματα',
+                tabSmartHomeText: 'Έξυπνο Σπίτι',
+                tabIndustrialText: 'Βιομηχανικό PLC',
                 workspaceTitle: 'Χώρος Εργασίας',
                 simulateBtnText: 'Έναρξη',
                 stopBtnText: 'Διακοπή',
@@ -1659,6 +1741,8 @@
             document.getElementById('authBtnText').textContent = t.authBtnText;
             if (document.getElementById('logoutText')) document.getElementById('logoutText').textContent = t.logoutText;
             document.getElementById('componentsTitle').textContent = t.componentsTitle;
+            if (document.getElementById('tabSmartHomeText')) document.getElementById('tabSmartHomeText').textContent = t.tabSmartHomeText;
+            if (document.getElementById('tabIndustrialText')) document.getElementById('tabIndustrialText').textContent = t.tabIndustrialText;
             document.getElementById('workspaceTitle').textContent = t.workspaceTitle;
             document.getElementById('simulateBtnText').textContent = t.simulateBtnText;
             if (document.getElementById('stopBtnText')) document.getElementById('stopBtnText').textContent = t.stopBtnText;
@@ -1729,16 +1813,33 @@
         }
 
         // ==================== COMPONENTS RENDERING ====================
+        function switchComponentTab(tab) {
+            currentComponentTab = tab;
+
+            const smartHomeTab = document.getElementById('tabSmartHome');
+            const industrialTab = document.getElementById('tabIndustrial');
+            if (smartHomeTab) smartHomeTab.classList.toggle('active', tab === 'smart-home');
+            if (industrialTab) industrialTab.classList.toggle('active', tab === 'industrial');
+
+            renderComponents();
+        }
+
         function renderComponents() {
             const library = document.getElementById('componentLibrary');
             library.innerHTML = '';
-            
-            componentTypes[currentLang].forEach(comp => {
+
+            // Show components matching the active tab's category, plus
+            // "both" components which are relevant to every tab.
+            const visibleComponents = componentTypes[currentLang].filter(comp =>
+                comp.category === currentComponentTab || comp.category === 'both'
+            );
+
+            visibleComponents.forEach(comp => {
                 const div = document.createElement('div');
                 div.className = 'component-item';
                 div.draggable = true;
                 div.dataset.componentId = comp.id;
-                
+
                 div.innerHTML = `
                     <div class="component-icon">${comp.icon}</div>
                     <div class="component-info">
@@ -1746,7 +1847,7 @@
                         <div class="component-desc">${comp.desc}</div>
                     </div>
                 `;
-                
+
                 div.addEventListener('dragstart', drag);
                 library.appendChild(div);
             });
