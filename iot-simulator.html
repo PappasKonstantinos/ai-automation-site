@@ -418,6 +418,22 @@
             box-shadow: 0 0 25px rgba(59, 130, 246, 0.7);
         }
 
+        .placed-component.pressed {
+            border-color: #f59e0b;
+            box-shadow: 0 0 20px rgba(245, 158, 11, 0.8);
+            transform: scale(0.94);
+        }
+
+        .sim-slider-wrap {
+            margin-top: 10px;
+        }
+
+        .sim-slider-wrap input[type="range"] {
+            width: 100%;
+            cursor: pointer;
+            accent-color: #06b6d4;
+        }
+
         @keyframes pulse {
             0%, 100% { box-shadow: 0 0 30px rgba(16, 185, 129, 0.6); }
             50% { box-shadow: 0 0 40px rgba(16, 185, 129, 0.8); }
@@ -1368,32 +1384,52 @@
                 </div>
             </div>
 
-            <div class="form-group">
-                <label id="eventSelectLabel">When the source...</label>
-                <select id="eventSelect" onchange="onEventChange()">
-                    <option value="">--</option>
-                </select>
-            </div>
-
-            <div class="form-group" id="conditionGroup" style="display: none;">
-                <label id="conditionLabel">When the value...</label>
-                <div class="condition-row">
-                    <select id="conditionOperator" onchange="onConditionChange()">
-                        <option value=">">&gt;</option>
-                        <option value="<">&lt;</option>
-                        <option value=">=">&gt;=</option>
-                        <option value="<=">&lt;=</option>
-                        <option value="==">==</option>
+            <div id="singleConnectionGroup">
+                <div class="form-group">
+                    <label id="eventSelectLabel">When the source...</label>
+                    <select id="eventSelect" onchange="onEventChange()">
+                        <option value="">--</option>
                     </select>
-                    <input type="number" id="conditionValue" placeholder="0" oninput="updateConnectionSaveButtonState()">
+                </div>
+
+                <div class="form-group" id="conditionGroup" style="display: none;">
+                    <label id="conditionLabel">When the value...</label>
+                    <div class="condition-row">
+                        <select id="conditionOperator" onchange="onConditionChange()">
+                            <option value=">">&gt;</option>
+                            <option value="<">&lt;</option>
+                            <option value=">=">&gt;=</option>
+                            <option value="<=">&lt;=</option>
+                            <option value="==">==</option>
+                        </select>
+                        <input type="number" id="conditionValue" placeholder="0" oninput="updateConnectionSaveButtonState()">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label id="actionSelectLabel">...then the target will...</label>
+                    <select id="actionSelect" onchange="updateConnectionSaveButtonState()">
+                        <option value="">--</option>
+                    </select>
                 </div>
             </div>
 
-            <div class="form-group">
-                <label id="actionSelectLabel">...then the target will...</label>
-                <select id="actionSelect" onchange="updateConnectionSaveButtonState()">
-                    <option value="">--</option>
-                </select>
+            <div id="pairedConnectionGroup" style="display: none;">
+                <div class="form-group">
+                    <label id="pairedAction1Label">When the source does event 1...</label>
+                    <select id="pairedAction1Select" onchange="updateConnectionSaveButtonState()">
+                        <option value="">--</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label id="pairedAction2Label">When the source does event 2...</label>
+                    <select id="pairedAction2Select" onchange="updateConnectionSaveButtonState()">
+                        <option value="">--</option>
+                    </select>
+                </div>
+                <div class="status-message" id="pairedHint" style="margin-bottom: 20px;">
+                    <span id="pairedHintText">Both are optional — fill in one or both.</span>
+                </div>
             </div>
 
             <div class="modal-actions">
@@ -1510,6 +1546,235 @@
         // used to decide when to show the operator + value condition fields.
         const NUMERIC_EVENTS = ['value', 'temperatureChanged', 'humidityChanged', 'powerReading'];
 
+        // Known "paired" boolean events (on/off, open/closed, etc). When a source
+        // component's events include both members of one of these pairs, the
+        // connection modal offers two independent action dropdowns (one per event)
+        // instead of a single event+action dropdown, so both directions of the
+        // pair can be wired in one pass.
+        const EVENT_PAIRS = [
+            ['turnedOn', 'turnedOff'],
+            ['locked', 'unlocked'],
+            ['high', 'low'],
+            ['objectDetected', 'objectCleared'],
+            ['pressed', 'released'],
+            ['motionDetected', 'motionCleared']
+        ];
+
+        // ==================== SIMULATION ENGINE ====================
+        // Runtime state for the live simulation engine, keyed by placed-component
+        // instance id. Separate from `comp.value` (which the old random-tick
+        // loop below still owns for the components not yet covered here).
+        let componentRuntimeState = {};
+
+        // Component ids whose live behaviour is now driven by the engine below
+        // instead of the old random-value-per-tick interval.
+        const TRIGGER_COMPONENT_IDS = ['button', 'switch', 'motion-sensor', 'digital-input', 'proximity-sensor', 'push-button'];
+        const TARGET_COMPONENT_IDS = ['lamp', 'valve', 'motor', 'smart-plug', 'door-lock', 'alarm', 'digital-output', 'analog-output', 'contactor'];
+        const SENSOR_SLIDER_CONFIG = {
+            'temp-sensor':     { min: -10, max: 50,  step: 0.5, event: 'temperatureChanged' },
+            'humidity-sensor': { min: 0,   max: 100, step: 1,   event: 'humidityChanged' },
+            'analog-input':    { min: 0,   max: 100, step: 1,   event: 'value' }
+        };
+        const COVERED_COMPONENT_IDS = [...TRIGGER_COMPONENT_IDS, ...TARGET_COMPONENT_IDS, ...Object.keys(SENSOR_SLIDER_CONFIG)];
+
+        // Looks up every connection whose source/sourceEvent match, evaluates any
+        // numeric condition, and executes the action on the target for the ones
+        // that pass. Only ever does anything while the simulation is running.
+        function fireEvent(componentInstanceId, eventName, value = null) {
+            if (!simulationRunning) return;
+
+            connections.forEach(function(conn) {
+                if (conn.source !== componentInstanceId || conn.sourceEvent !== eventName) return;
+
+                if (conn.condition) {
+                    const numValue = parseFloat(value);
+                    const numThreshold = parseFloat(conn.condition.value);
+                    if (isNaN(numValue) || isNaN(numThreshold)) return;
+
+                    let pass;
+                    switch (conn.condition.operator) {
+                        case '>': pass = numValue > numThreshold; break;
+                        case '<': pass = numValue < numThreshold; break;
+                        case '>=': pass = numValue >= numThreshold; break;
+                        case '<=': pass = numValue <= numThreshold; break;
+                        case '==': pass = numValue === numThreshold; break;
+                        default: pass = true;
+                    }
+                    if (!pass) return;
+                }
+
+                executeAction(conn.target, conn.targetAction);
+            });
+        }
+
+        // Updates a simple runtime on/off state for the target component and
+        // refreshes its visual. Every action this pass maps onto a single
+        // boolean (`on`) — there's no value pipeline for actions yet (e.g.
+        // setBrightness/setSpeed just flip the component "active").
+        function executeAction(componentInstanceId, actionName) {
+            if (!simulationRunning) return;
+
+            const inst = getComponentInstanceById(componentInstanceId);
+            if (!inst) return;
+
+            const state = componentRuntimeState[componentInstanceId] || (componentRuntimeState[componentInstanceId] = {});
+
+            switch (actionName) {
+                case 'turnOn':
+                case 'setHigh':
+                case 'engage':
+                case 'lock':
+                case 'open':
+                case 'trigger':
+                case 'start':
+                case 'setBrightness':
+                case 'setSpeed':
+                case 'setPosition':
+                case 'setValue':
+                case 'setOutput':
+                case 'setState':
+                    state.on = true;
+                    break;
+                case 'turnOff':
+                case 'setLow':
+                case 'disengage':
+                case 'unlock':
+                case 'close':
+                case 'clear':
+                case 'stop':
+                case 'reset':
+                    state.on = false;
+                    break;
+                case 'toggle':
+                    state.on = !state.on;
+                    break;
+                default:
+                    // Unknown/unhandled action (e.g. gateway "publish"): just record it.
+                    break;
+            }
+
+            state.lastAction = actionName;
+            updateComponentVisual(componentInstanceId);
+        }
+
+        // Per-component-type visual for the "on" runtime state: toggles the
+        // shared .active glow class and, where useful, swaps the placed-value
+        // text for a short state label instead of the raw sensor unit.
+        function updateComponentVisual(componentInstanceId) {
+            const el = document.getElementById(componentInstanceId);
+            if (!el) return;
+
+            const inst = getComponentInstanceById(componentInstanceId);
+            if (!inst) return;
+
+            const state = componentRuntimeState[componentInstanceId] || {};
+            const isOn = !!state.on;
+
+            el.classList.toggle('active', isOn);
+
+            const valueDiv = el.querySelector('.placed-value');
+            if (!valueDiv) return;
+
+            const stateLabels = {
+                'valve':          isOn ? { en: 'Open', gr: 'Ανοιχτή' }        : { en: 'Closed', gr: 'Κλειστή' },
+                'door-lock':      isOn ? { en: 'Locked', gr: 'Κλειδωμένη' }   : { en: 'Unlocked', gr: 'Ξεκλείδωτη' },
+                'motor':          isOn ? { en: 'Running', gr: 'Σε λειτουργία' } : { en: 'Stopped', gr: 'Σταματημένος' },
+                'contactor':      isOn ? { en: 'Engaged', gr: 'Ενεργός' }     : { en: 'Disengaged', gr: 'Ανενεργός' },
+                'lamp':           isOn ? { en: 'ON', gr: 'ΑΝΟΙΧΤΗ' }          : { en: 'OFF', gr: 'ΚΛΕΙΣΤΗ' },
+                'smart-plug':     isOn ? { en: 'ON', gr: 'ΕΝΕΡΓΗ' }           : { en: 'OFF', gr: 'ΑΝΕΝΕΡΓΗ' },
+                'alarm':          isOn ? { en: 'ALERT', gr: 'ΣΥΝΑΓΕΡΜΟΣ' }    : { en: 'OK', gr: 'OK' },
+                'digital-output': isOn ? { en: 'HIGH', gr: 'HIGH' }          : { en: 'LOW', gr: 'LOW' },
+                'analog-output':  isOn ? { en: 'ACTIVE', gr: 'ΕΝΕΡΓΟ' }       : { en: 'IDLE', gr: 'ΑΝΕΝΕΡΓΟ' }
+            };
+
+            const label = stateLabels[inst.componentId];
+            if (label) {
+                valueDiv.textContent = label[currentLang] || label.en;
+            }
+        }
+
+        // Brief press/flash feedback on a trigger component, independent of
+        // whether it's actually wired to anything.
+        function flashComponent(componentId) {
+            const el = document.getElementById(componentId);
+            if (!el) return;
+            el.classList.add('pressed');
+            setTimeout(function() { el.classList.remove('pressed'); }, 200);
+        }
+
+        // Click-to-fire behaviour for trigger components while the simulation
+        // is running. Push Button (industrial) is momentary and handled via
+        // its own mousedown/mouseup listeners instead, so it's a no-op here.
+        function handleTriggerFire(componentId, typeId) {
+            if (typeId === 'push-button') return;
+
+            flashComponent(componentId);
+
+            const state = componentRuntimeState[componentId] || (componentRuntimeState[componentId] = {});
+
+            switch (typeId) {
+                case 'button':
+                    fireEvent(componentId, 'press');
+                    break;
+                case 'switch':
+                    state.triggerOn = !state.triggerOn;
+                    fireEvent(componentId, state.triggerOn ? 'turnedOn' : 'turnedOff');
+                    break;
+                case 'motion-sensor':
+                    state.triggerOn = !state.triggerOn;
+                    fireEvent(componentId, state.triggerOn ? 'motionDetected' : 'motionCleared');
+                    break;
+                case 'digital-input':
+                    state.triggerOn = !state.triggerOn;
+                    fireEvent(componentId, state.triggerOn ? 'high' : 'low');
+                    break;
+                case 'proximity-sensor':
+                    state.triggerOn = !state.triggerOn;
+                    fireEvent(componentId, state.triggerOn ? 'objectDetected' : 'objectCleared');
+                    break;
+            }
+        }
+
+        // Resets engine runtime state and shows the live sensor sliders when a
+        // simulation run starts.
+        function startEngineSimulation() {
+            componentRuntimeState = {};
+            placedComponents.forEach(function(comp) {
+                const el = document.getElementById(comp.id);
+                if (!el) return;
+                el.classList.remove('active', 'pressed');
+                const sliderWrap = el.querySelector('.sim-slider-wrap');
+                if (sliderWrap) sliderWrap.style.display = 'block';
+            });
+        }
+
+        // Hides sliders and restores each covered component's normal
+        // (non-simulation) display when the run stops.
+        function stopEngineSimulation() {
+            placedComponents.forEach(function(comp) {
+                const el = document.getElementById(comp.id);
+                if (!el) return;
+                el.classList.remove('active', 'pressed');
+                const sliderWrap = el.querySelector('.sim-slider-wrap');
+                if (sliderWrap) sliderWrap.style.display = 'none';
+
+                if (TARGET_COMPONENT_IDS.includes(comp.componentId)) {
+                    const valueDiv = el.querySelector('.placed-value');
+                    if (valueDiv) valueDiv.textContent = comp.value + comp.unit;
+                }
+            });
+        }
+
+        function getEventPairFor(sourceType) {
+            if (!sourceType || !sourceType.events) return null;
+            for (const pair of EVENT_PAIRS) {
+                if (sourceType.events.includes(pair[0]) && sourceType.events.includes(pair[1])) {
+                    return pair;
+                }
+            }
+            return null;
+        }
+
         // ==================== COMPONENT DEFINITIONS ====================
         const componentTypes = {
             en: [
@@ -1616,6 +1881,7 @@
                 connectionSaveText: 'Save',
                 bothRoleSourceText: 'Source',
                 bothRoleTargetText: 'Target',
+                pairedHintText: 'Both are optional — fill in one or both.',
                 statsTitle: 'Statistics',
                 componentsLabel: 'COMPONENTS',
                 connectionsLabel: 'CONNECTIONS',
@@ -1689,6 +1955,7 @@
                 connectionSaveText: 'Αποθήκευση',
                 bothRoleSourceText: 'Πηγή',
                 bothRoleTargetText: 'Στόχος',
+                pairedHintText: 'Και τα δύο είναι προαιρετικά — συμπλήρωσε το ένα ή και τα δύο.',
                 statsTitle: 'Στατιστικά',
                 componentsLabel: 'ΕΞΑΡΤΗΜΑΤΑ',
                 connectionsLabel: 'ΣΥΝΔΕΣΕΙΣ',
@@ -1919,6 +2186,7 @@
             if (document.getElementById('connectionSaveText')) document.getElementById('connectionSaveText').textContent = t.connectionSaveText;
             if (document.getElementById('bothRoleSourceText')) document.getElementById('bothRoleSourceText').textContent = t.bothRoleSourceText;
             if (document.getElementById('bothRoleTargetText')) document.getElementById('bothRoleTargetText').textContent = t.bothRoleTargetText;
+            if (document.getElementById('pairedHintText')) document.getElementById('pairedHintText').textContent = t.pairedHintText;
             document.getElementById('statsTitle').textContent = t.statsTitle;
             document.getElementById('componentsLabel').textContent = t.componentsLabel;
             document.getElementById('connectionsLabel').textContent = t.connectionsLabel;
@@ -2098,17 +2366,50 @@
             div.id = component.id;
             div.style.left = component.x + 'px';
             div.style.top = component.y + 'px';
-            
+
+            const sliderCfg = SENSOR_SLIDER_CONFIG[component.componentId];
+            const sliderHtml = sliderCfg ?
+                `<div class="sim-slider-wrap" style="display:none;">
+                    <input type="range" class="sim-slider" min="${sliderCfg.min}" max="${sliderCfg.max}" step="${sliderCfg.step}" value="${(sliderCfg.min + sliderCfg.max) / 2}">
+                </div>` : '';
+
             div.innerHTML = `
                 <button class="component-remove" onclick="event.stopPropagation(); removeComponent('${component.id}')">×</button>
                 <div class="placed-icon">${component.icon}</div>
                 <div class="placed-name">${component.name}</div>
                 <div class="placed-value">${component.value}${component.unit}</div>
+                ${sliderHtml}
             `;
 
             div.addEventListener('click', function(e) {
                 handleComponentClick(e, component.id);
             });
+
+            if (sliderCfg) {
+                const slider = div.querySelector('.sim-slider');
+                slider.addEventListener('mousedown', function(e) { e.stopPropagation(); });
+                slider.addEventListener('click', function(e) { e.stopPropagation(); });
+                slider.addEventListener('input', function(e) {
+                    e.stopPropagation();
+                    const val = e.target.value;
+                    const valueDiv = div.querySelector('.placed-value');
+                    if (valueDiv) valueDiv.textContent = val + component.unit;
+                    fireEvent(component.id, sliderCfg.event, val);
+                });
+            }
+
+            if (component.componentId === 'push-button') {
+                div.addEventListener('mousedown', function(e) {
+                    if (!simulationRunning) return;
+                    if (e.target.classList.contains('component-remove')) return;
+                    flashComponent(component.id);
+                    fireEvent(component.id, 'pressed');
+                });
+                div.addEventListener('mouseup', function(e) {
+                    if (!simulationRunning) return;
+                    fireEvent(component.id, 'released');
+                });
+            }
 
             makeDraggable(div);
             canvas.appendChild(div);
@@ -2166,6 +2467,7 @@
             // to the component we just removed.
             selectedComponentIds = selectedComponentIds.filter(cid => cid !== id);
             connections = connections.filter(conn => conn.source !== id && conn.target !== id);
+            delete componentRuntimeState[id];
 
             updateStats();
             updateConnectButtonState();
@@ -2199,6 +2501,15 @@
         // ==================== SELECTION ====================
         function handleComponentClick(event, componentId) {
             event.stopPropagation();
+
+            if (simulationRunning) {
+                const inst = getComponentInstanceById(componentId);
+                const compData = getComponentTypeData(inst);
+                if (compData && TRIGGER_COMPONENT_IDS.includes(compData.id)) {
+                    handleTriggerFire(componentId, compData.id);
+                    return;
+                }
+            }
 
             const isMultiSelect = event.ctrlKey || event.metaKey || event.shiftKey;
 
@@ -2323,13 +2634,73 @@
             }
 
             updateConnectionRoleAssignment();
-            populateEventDropdown();
-            populateActionDropdown();
-            document.getElementById('conditionGroup').style.display = 'none';
             document.getElementById('conditionValue').value = '';
-            updateConnectionSaveButtonState();
+            refreshConnectionModalFields();
 
             document.getElementById('connectionModal').classList.add('active');
+        }
+
+        // Decides between the single event+action UI and the paired
+        // (two-action) UI based on whether the current source component has
+        // a recognized boolean event pair, then (re)populates whichever
+        // group is shown.
+        function refreshConnectionModalFields() {
+            const singleGroup = document.getElementById('singleConnectionGroup');
+            const pairedGroup = document.getElementById('pairedConnectionGroup');
+
+            const sourceType = pendingConnection ? pendingConnection.sourceType : null;
+            const pair = sourceType ? getEventPairFor(sourceType) : null;
+            if (pendingConnection) pendingConnection.eventPair = pair;
+
+            if (pair) {
+                singleGroup.style.display = 'none';
+                pairedGroup.style.display = 'block';
+                populatePairedActionDropdowns();
+            } else {
+                pairedGroup.style.display = 'none';
+                singleGroup.style.display = 'block';
+                populateEventDropdown();
+                populateActionDropdown();
+                document.getElementById('conditionGroup').style.display = 'none';
+            }
+
+            updateConnectionSaveButtonState();
+        }
+
+        function populatePairedActionDropdowns() {
+            const targetType = pendingConnection.targetType;
+            const sourceInst = pendingConnection.sourceInst;
+            const targetInst = pendingConnection.targetInst;
+            const pair = pendingConnection.eventPair;
+
+            const rows = [
+                ['pairedAction1Select', 'pairedAction1Label', pair[0]],
+                ['pairedAction2Select', 'pairedAction2Label', pair[1]]
+            ];
+
+            rows.forEach(([selectId, labelId, eventName]) => {
+                const select = document.getElementById(selectId);
+                select.innerHTML = '';
+
+                const skipOpt = document.createElement('option');
+                skipOpt.value = '';
+                skipOpt.textContent = currentLang === 'en' ? '-- (skip) --' : '-- (παράλειψη) --';
+                select.appendChild(skipOpt);
+
+                (targetType && targetType.actions || []).forEach(act => {
+                    const opt = document.createElement('option');
+                    opt.value = act;
+                    opt.textContent = humanizeIdentifier(act);
+                    select.appendChild(opt);
+                });
+
+                const label = document.getElementById(labelId);
+                const srcName = sourceInst ? sourceInst.name : '...';
+                const tgtName = targetInst ? targetInst.name : '...';
+                label.textContent = currentLang === 'en'
+                    ? `When ${srcName} does ${humanizeIdentifier(eventName)} → ${tgtName} will...`
+                    : `Όταν το ${srcName} κάνει ${humanizeIdentifier(eventName)} → το ${tgtName} θα...`;
+            });
         }
 
         function closeConnectionModal() {
@@ -2381,10 +2752,7 @@
 
         function onBothRoleChange() {
             updateConnectionRoleAssignment();
-            populateEventDropdown();
-            populateActionDropdown();
-            document.getElementById('conditionGroup').style.display = 'none';
-            updateConnectionSaveButtonState();
+            refreshConnectionModalFields();
         }
 
         function populateEventDropdown() {
@@ -2474,48 +2842,90 @@
 
         function updateConnectionSaveButtonState() {
             const saveBtn = document.getElementById('connectionSaveBtn');
-            const eventVal = document.getElementById('eventSelect').value;
-            const actionVal = document.getElementById('actionSelect').value;
 
             const bothGroupVisible = document.getElementById('bothRoleGroup').style.display !== 'none';
             const bothChosen = !bothGroupVisible || !!document.querySelector('input[name="bothRole"]:checked');
 
-            let conditionOk = true;
-            const conditionVisible = document.getElementById('conditionGroup').style.display !== 'none';
-            if (conditionVisible) {
-                const val = document.getElementById('conditionValue').value;
-                conditionOk = val !== '' && !isNaN(parseFloat(val));
+            const pairedVisible = document.getElementById('pairedConnectionGroup').style.display !== 'none';
+
+            let contentOk;
+            if (pairedVisible) {
+                const a1 = document.getElementById('pairedAction1Select').value;
+                const a2 = document.getElementById('pairedAction2Select').value;
+                // At least one of the two (independent, optional) actions must be set.
+                contentOk = !!(a1 || a2);
+            } else {
+                const eventVal = document.getElementById('eventSelect').value;
+                const actionVal = document.getElementById('actionSelect').value;
+
+                let conditionOk = true;
+                const conditionVisible = document.getElementById('conditionGroup').style.display !== 'none';
+                if (conditionVisible) {
+                    const val = document.getElementById('conditionValue').value;
+                    conditionOk = val !== '' && !isNaN(parseFloat(val));
+                }
+
+                contentOk = !!(eventVal && actionVal && conditionOk);
             }
 
-            saveBtn.disabled = !(eventVal && actionVal && bothChosen && conditionOk);
+            saveBtn.disabled = !(bothChosen && contentOk);
         }
 
         function saveConnection() {
             if (!pendingConnection || !pendingConnection.sourceInst || !pendingConnection.targetInst) return;
 
-            const eventVal = document.getElementById('eventSelect').value;
-            const actionVal = document.getElementById('actionSelect').value;
-            if (!eventVal || !actionVal) return;
+            const pairedVisible = document.getElementById('pairedConnectionGroup').style.display !== 'none';
 
-            const conditionVisible = document.getElementById('conditionGroup').style.display !== 'none';
-            let condition = null;
-            if (conditionVisible) {
-                const operator = document.getElementById('conditionOperator').value;
-                const value = parseFloat(document.getElementById('conditionValue').value);
-                if (isNaN(value)) return;
-                condition = { operator: operator, value: value };
+            if (pairedVisible) {
+                const pair = pendingConnection.eventPair;
+                const a1 = document.getElementById('pairedAction1Select').value;
+                const a2 = document.getElementById('pairedAction2Select').value;
+                if (!a1 && !a2) return;
+
+                if (a1) {
+                    connections.push({
+                        id: 'conn-' + (++connectionCounter),
+                        source: pendingConnection.sourceInst.id,
+                        sourceEvent: pair[0],
+                        target: pendingConnection.targetInst.id,
+                        targetAction: a1,
+                        condition: null
+                    });
+                }
+                if (a2) {
+                    connections.push({
+                        id: 'conn-' + (++connectionCounter),
+                        source: pendingConnection.sourceInst.id,
+                        sourceEvent: pair[1],
+                        target: pendingConnection.targetInst.id,
+                        targetAction: a2,
+                        condition: null
+                    });
+                }
+            } else {
+                const eventVal = document.getElementById('eventSelect').value;
+                const actionVal = document.getElementById('actionSelect').value;
+                if (!eventVal || !actionVal) return;
+
+                const conditionVisible = document.getElementById('conditionGroup').style.display !== 'none';
+                let condition = null;
+                if (conditionVisible) {
+                    const operator = document.getElementById('conditionOperator').value;
+                    const value = parseFloat(document.getElementById('conditionValue').value);
+                    if (isNaN(value)) return;
+                    condition = { operator: operator, value: value };
+                }
+
+                connections.push({
+                    id: 'conn-' + (++connectionCounter),
+                    source: pendingConnection.sourceInst.id,
+                    sourceEvent: eventVal,
+                    target: pendingConnection.targetInst.id,
+                    targetAction: actionVal,
+                    condition: condition
+                });
             }
 
-            const connection = {
-                id: 'conn-' + (++connectionCounter),
-                source: pendingConnection.sourceInst.id,
-                sourceEvent: eventVal,
-                target: pendingConnection.targetInst.id,
-                targetAction: actionVal,
-                condition: condition
-            };
-
-            connections.push(connection);
             updateStats();
             closeConnectionModal();
             clearSelection();
@@ -2537,6 +2947,7 @@
                 startBtn.style.display = 'none';
                 stopBtn.style.display = 'flex';
                 simulationInterval = setInterval(updateSimulation, 1500);
+                startEngineSimulation();
             } else {
                 startBtn.style.display = 'flex';
                 stopBtn.style.display = 'none';
@@ -2546,20 +2957,25 @@
                 }
                 dataPerSec = 0;
                 document.getElementById('dataSecCount').textContent = '0';
+                stopEngineSimulation();
             }
-            
+
             updateStatusMessage();
         }
 
         function updateSimulation() {
             let dataPoints = 0;
-            
+
             placedComponents.forEach(comp => {
+                // Triggers/sensors/targets are now driven live by the simulation
+                // engine (fireEvent/executeAction) instead of this random tick.
+                if (COVERED_COMPONENT_IDS.includes(comp.componentId)) return;
+
                 const element = document.getElementById(comp.id);
                 if (!element) return;
-                
+
                 element.classList.add('active');
-                
+
                 // Update value based on component type
                 if (comp.type === 'sensor') {
                     if (comp.componentId === 'temp-sensor') {
