@@ -1570,6 +1570,26 @@
         // instead of the old random-value-per-tick interval.
         const TRIGGER_COMPONENT_IDS = ['button', 'switch', 'motion-sensor', 'digital-input', 'proximity-sensor', 'push-button'];
         const TARGET_COMPONENT_IDS = ['lamp', 'valve', 'motor', 'smart-plug', 'door-lock', 'alarm', 'digital-output', 'analog-output', 'contactor'];
+
+        // Trigger-type components with a persistent on/off nature: clicking them
+        // during simulation toggles their OWN visual state (same .active + label
+        // pattern as targets), independent of whether they're wired to anything.
+        // Door Lock is included even though its role is "target" — it's a
+        // manual, locally-clickable state, separate from being driven by a
+        // connection. Button/Push Button are momentary, not on/off, so they're
+        // excluded (flash-only, handled elsewhere).
+        const SELF_TOGGLE_COMPONENT_IDS = ['switch', 'door-lock', 'digital-input', 'proximity-sensor', 'motion-sensor'];
+
+        // For the subset of SELF_TOGGLE_COMPONENT_IDS that can also be a
+        // connection source, the event pair to fire alongside the self-toggle.
+        // Door Lock has no entry: its role is target-only, so it never fires an
+        // event of its own — clicking it just flips its own lock state.
+        const TRIGGER_STATE_EVENTS = {
+            'switch':           { onEvent: 'turnedOn', offEvent: 'turnedOff' },
+            'motion-sensor':    { onEvent: 'motionDetected', offEvent: 'motionCleared' },
+            'digital-input':    { onEvent: 'high', offEvent: 'low' },
+            'proximity-sensor': { onEvent: 'objectDetected', offEvent: 'objectCleared' }
+        };
         const SENSOR_SLIDER_CONFIG = {
             'temp-sensor':     { min: -10, max: 50,  step: 0.5, event: 'temperatureChanged' },
             'humidity-sensor': { min: 0,   max: 100, step: 1,   event: 'humidityChanged' },
@@ -1684,7 +1704,12 @@
                 'smart-plug':     isOn ? { en: 'ON', gr: 'ΕΝΕΡΓΗ' }           : { en: 'OFF', gr: 'ΑΝΕΝΕΡΓΗ' },
                 'alarm':          isOn ? { en: 'ALERT', gr: 'ΣΥΝΑΓΕΡΜΟΣ' }    : { en: 'OK', gr: 'OK' },
                 'digital-output': isOn ? { en: 'HIGH', gr: 'HIGH' }          : { en: 'LOW', gr: 'LOW' },
-                'analog-output':  isOn ? { en: 'ACTIVE', gr: 'ΕΝΕΡΓΟ' }       : { en: 'IDLE', gr: 'ΑΝΕΝΕΡΓΟ' }
+                'analog-output':  isOn ? { en: 'ACTIVE', gr: 'ΕΝΕΡΓΟ' }       : { en: 'IDLE', gr: 'ΑΝΕΝΕΡΓΟ' },
+                // Trigger-type components with their own persistent on/off visual.
+                'switch':           isOn ? { en: 'ON', gr: 'ΑΝΟΙΧΤΟΣ' }        : { en: 'OFF', gr: 'ΚΛΕΙΣΤΟΣ' },
+                'digital-input':    isOn ? { en: 'HIGH', gr: 'HIGH' }         : { en: 'LOW', gr: 'LOW' },
+                'proximity-sensor': isOn ? { en: 'Detected', gr: 'Ανιχνεύτηκε' } : { en: 'Clear', gr: 'Καθαρό' },
+                'motion-sensor':    isOn ? { en: 'Detected', gr: 'Ανιχνεύτηκε' } : { en: 'Clear', gr: 'Καθαρό' }
             };
 
             const label = stateLabels[inst.componentId];
@@ -1702,36 +1727,36 @@
             setTimeout(function() { el.classList.remove('pressed'); }, 200);
         }
 
-        // Click-to-fire behaviour for trigger components while the simulation
-        // is running. Push Button (industrial) is momentary and handled via
-        // its own mousedown/mouseup listeners instead, so it's a no-op here.
+        // Click-to-fire behaviour for momentary trigger components while the
+        // simulation is running. Push Button (industrial) is handled via its
+        // own mousedown/mouseup listeners instead, so it's a no-op here.
         function handleTriggerFire(componentId, typeId) {
             if (typeId === 'push-button') return;
 
             flashComponent(componentId);
 
-            const state = componentRuntimeState[componentId] || (componentRuntimeState[componentId] = {});
+            if (typeId === 'button') {
+                fireEvent(componentId, 'press');
+            }
+        }
 
-            switch (typeId) {
-                case 'button':
-                    fireEvent(componentId, 'press');
-                    break;
-                case 'switch':
-                    state.triggerOn = !state.triggerOn;
-                    fireEvent(componentId, state.triggerOn ? 'turnedOn' : 'turnedOff');
-                    break;
-                case 'motion-sensor':
-                    state.triggerOn = !state.triggerOn;
-                    fireEvent(componentId, state.triggerOn ? 'motionDetected' : 'motionCleared');
-                    break;
-                case 'digital-input':
-                    state.triggerOn = !state.triggerOn;
-                    fireEvent(componentId, state.triggerOn ? 'high' : 'low');
-                    break;
-                case 'proximity-sensor':
-                    state.triggerOn = !state.triggerOn;
-                    fireEvent(componentId, state.triggerOn ? 'objectDetected' : 'objectCleared');
-                    break;
+        // Click-to-toggle behaviour for on/off-natured components while the
+        // simulation is running: flips the component's OWN runtime `on` state
+        // and refreshes its own visual (glow + label), same as a target does
+        // when it receives an action — regardless of whether it's wired to
+        // anything. If the type can also act as a connection source (i.e. has
+        // an entry in TRIGGER_STATE_EVENTS), it additionally fires the
+        // matching event so any connected targets react too.
+        function handleSelfToggle(componentId, typeId) {
+            flashComponent(componentId);
+
+            const state = componentRuntimeState[componentId] || (componentRuntimeState[componentId] = {});
+            state.on = !state.on;
+            updateComponentVisual(componentId);
+
+            const evtCfg = TRIGGER_STATE_EVENTS[typeId];
+            if (evtCfg) {
+                fireEvent(componentId, state.on ? evtCfg.onEvent : evtCfg.offEvent);
             }
         }
 
@@ -1758,7 +1783,7 @@
                 const sliderWrap = el.querySelector('.sim-slider-wrap');
                 if (sliderWrap) sliderWrap.style.display = 'none';
 
-                if (TARGET_COMPONENT_IDS.includes(comp.componentId)) {
+                if (TARGET_COMPONENT_IDS.includes(comp.componentId) || SELF_TOGGLE_COMPONENT_IDS.includes(comp.componentId)) {
                     const valueDiv = el.querySelector('.placed-value');
                     if (valueDiv) valueDiv.textContent = comp.value + comp.unit;
                 }
@@ -2505,6 +2530,10 @@
             if (simulationRunning) {
                 const inst = getComponentInstanceById(componentId);
                 const compData = getComponentTypeData(inst);
+                if (compData && SELF_TOGGLE_COMPONENT_IDS.includes(compData.id)) {
+                    handleSelfToggle(componentId, compData.id);
+                    return;
+                }
                 if (compData && TRIGGER_COMPONENT_IDS.includes(compData.id)) {
                     handleTriggerFire(componentId, compData.id);
                     return;
