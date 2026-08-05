@@ -2345,9 +2345,21 @@
             document.getElementById('canvasPlaceholder').style.display = 'none';
         }
 
-        function addComponent(compData, x, y) {
-            const id = 'comp-' + (++componentCounter);
-            
+        function addComponent(compData, x, y, forcedId) {
+            let id;
+            if (forcedId) {
+                // Restoring a saved component: keep its original instance id so
+                // any saved connections (which reference that id) still resolve.
+                id = forcedId;
+                const match = /^comp-(\d+)$/.exec(forcedId);
+                if (match) {
+                    const n = parseInt(match[1], 10);
+                    if (!isNaN(n) && n > componentCounter) componentCounter = n;
+                }
+            } else {
+                id = 'comp-' + (++componentCounter);
+            }
+
             const component = {
                 id: id,
                 componentId: compData.id,
@@ -3331,9 +3343,18 @@
             
             const projectData = {
                 components: placedComponents.map(c => ({
+                    id: c.id,
                     componentId: c.componentId,
                     x: c.x,
                     y: c.y
+                })),
+                connections: connections.map(conn => ({
+                    id: conn.id,
+                    source: conn.source,
+                    sourceEvent: conn.sourceEvent,
+                    target: conn.target,
+                    targetAction: conn.targetAction,
+                    condition: conn.condition
                 }))
             };
             
@@ -3475,11 +3496,29 @@
                         project.data.components.forEach(comp => {
                             const compData = componentTypes[currentLang].find(c => c.id === comp.componentId);
                             if (compData) {
-                                addComponent(compData, comp.x, comp.y);
+                                addComponent(compData, comp.x, comp.y, comp.id);
                             }
                         });
                     }
-                    
+
+                    // Restore wiring. Fallback to an empty array for older saved
+                    // projects that predate the connections field.
+                    connections = (project.data && Array.isArray(project.data.connections)) ?
+                        project.data.connections : [];
+
+                    // Keep connectionCounter ahead of any restored connection ids
+                    // so newly created connections never collide with one just loaded.
+                    connections.forEach(conn => {
+                        const match = conn.id && /^conn-(\d+)$/.exec(conn.id);
+                        if (match) {
+                            const n = parseInt(match[1], 10);
+                            if (!isNaN(n) && n > connectionCounter) connectionCounter = n;
+                        }
+                    });
+
+                    updateStats();
+                    updateConnectButtonState();
+
                     closeLoadModal();
                     showAlert(currentLang === 'en' ? 'Project loaded!' : 'Το έργο φορτώθηκε!', 'success');
                 } else {
