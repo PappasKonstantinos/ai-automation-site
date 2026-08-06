@@ -16,6 +16,14 @@
             background: linear-gradient(135deg, #0f1923 0%, #1a2332 100%);
             min-height: 100vh;
             color: #e2e8f0;
+            /* .header (below) has no flex-wrap, so on narrow viewports its
+               unwrapped content (logo + status indicator + auth controls) is
+               wider than the screen. Without this, that overflow expands the
+               whole page's horizontal scroll region — the canvas itself stays
+               a normal width, but the page becomes sideways-scrollable, and an
+               accidental horizontal swipe (very easy to trigger on a touch
+               screen) drags the entire layout, canvas included, out of view. */
+            overflow-x: hidden;
         }
 
         /* Header */
@@ -24,8 +32,10 @@
             border-bottom: 1px solid rgba(6, 182, 212, 0.3);
             padding: 15px 30px;
             display: flex;
+            flex-wrap: wrap;
             justify-content: space-between;
             align-items: center;
+            gap: 12px;
             backdrop-filter: blur(10px);
             position: sticky;
             top: 0;
@@ -296,6 +306,14 @@
             display: flex;
             flex-direction: column;
             gap: 15px;
+            /* .workspace is a CSS Grid item of .container. Grid items default
+               to min-width:auto, which prevents the track from shrinking below
+               the item's own content min-width — normally harmless here (no
+               child forces a large min-content width), but this is the
+               standard, zero-risk defensive fix for that whole class of "grid
+               column won't shrink to fit a narrow viewport" bug, so the canvas
+               is guaranteed to take the full available width at any breakpoint. */
+            min-width: 0;
         }
 
         .workspace-controls {
@@ -425,6 +443,34 @@
 
         .panel-close-btn:hover {
             color: #06b6d4;
+        }
+
+        /* Touch drag-and-drop ghost (follows the finger while placing a
+           component from the library — native HTML5 DnD has no touch
+           equivalent, so this stands in for the browser's own drag image). */
+        .touch-drag-ghost {
+            position: fixed;
+            z-index: 500;
+            pointer-events: none;
+            width: 130px;
+            padding: 10px;
+            background: rgba(15, 25, 35, 0.95);
+            border: 2px solid #06b6d4;
+            border-radius: 12px;
+            box-shadow: 0 0 30px rgba(6, 182, 212, 0.6);
+            text-align: center;
+            opacity: 0.9;
+        }
+
+        .touch-drag-ghost .placed-icon {
+            font-size: 28px;
+        }
+
+        .touch-drag-ghost .placed-name {
+            font-size: 12px;
+            font-weight: 600;
+            color: #e2e8f0;
+            margin-top: 4px;
         }
 
         .canvas-placeholder {
@@ -2445,6 +2491,7 @@
                 `;
 
                 div.addEventListener('dragstart', drag);
+                div.addEventListener('touchstart', handleComponentTouchStart, { passive: true });
                 library.appendChild(div);
             });
         }
@@ -2463,20 +2510,98 @@
             ev.preventDefault();
             const canvas = document.getElementById('canvas');
             canvas.classList.remove('drag-over');
-            
+
             const componentId = ev.dataTransfer.getData('componentId');
             const compData = componentTypes[currentLang].find(c => c.id === componentId);
-            
+
             if (!compData) return;
-            
+
             const rect = canvas.getBoundingClientRect();
             const x = ev.clientX - rect.left + canvas.scrollLeft - 65;
             const y = ev.clientY - rect.top + canvas.scrollTop - 65;
-            
+
             addComponent(compData, x, y);
-            
+
             // Hide placeholder
             document.getElementById('canvasPlaceholder').style.display = 'none';
+        }
+
+        // Touch equivalent of the native HTML5 drag-and-drop above (dragstart/
+        // dragover/drop never fire from touch gestures on any mobile browser).
+        // Shows a small "ghost" that follows the finger, and on release, if the
+        // finger is over the canvas, places the component via the exact same
+        // addComponent() the mouse-based drop() handler already uses.
+        function handleComponentTouchStart(ev) {
+            if (ev.touches.length !== 1) return; // ignore multi-touch gestures
+
+            const itemEl = ev.currentTarget;
+            const componentId = itemEl.dataset.componentId;
+            const compData = componentTypes[currentLang].find(c => c.id === componentId);
+            if (!compData) return;
+
+            const startTouch = ev.touches[0];
+            let lastTouch = startTouch;
+
+            // itemEl.draggable=true (needed for the desktop native dragstart)
+            // can make some mobile browsers (notably Android Chrome) hand this
+            // same touch gesture to their own native drag-and-drop recognition
+            // instead of letting it run as a normal touch sequence — the ghost
+            // still visually tracks the finger, but touchend then never resolves
+            // through our own logic, so nothing ever gets placed. Disabling
+            // "draggable" for the duration of the touch interaction keeps the
+            // whole gesture exclusively on our own touchmove/touchend handlers;
+            // it's restored right after so mouse-based dragstart still works.
+            itemEl.draggable = false;
+
+            const ghost = document.createElement('div');
+            ghost.className = 'touch-drag-ghost';
+            ghost.innerHTML = `<div class="placed-icon">${compData.icon}</div><div class="placed-name">${compData.name}</div>`;
+            positionGhost(ghost, startTouch.clientX, startTouch.clientY);
+            document.body.appendChild(ghost);
+
+            function positionGhost(el, clientX, clientY) {
+                el.style.left = (clientX - 65) + 'px';
+                el.style.top = (clientY - 40) + 'px';
+            }
+
+            function isOverCanvas(clientX, clientY) {
+                const rect = document.getElementById('canvas').getBoundingClientRect();
+                return clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom;
+            }
+
+            function onTouchMove(e) {
+                e.preventDefault(); // suppress page scroll while dragging a component
+                const t = e.touches[0];
+                if (!t) return;
+                lastTouch = t;
+                positionGhost(ghost, t.clientX, t.clientY);
+                document.getElementById('canvas').classList.toggle('drag-over', isOverCanvas(t.clientX, t.clientY));
+            }
+
+            function onTouchEnd(e) {
+                document.removeEventListener('touchmove', onTouchMove, { passive: false });
+                document.removeEventListener('touchend', onTouchEnd);
+                document.removeEventListener('touchcancel', onTouchEnd);
+                itemEl.draggable = true;
+                ghost.remove();
+
+                const canvas = document.getElementById('canvas');
+                canvas.classList.remove('drag-over');
+
+                const t = (e.changedTouches && e.changedTouches[0]) || lastTouch;
+                if (!isOverCanvas(t.clientX, t.clientY)) return;
+
+                const rect = canvas.getBoundingClientRect();
+                const x = t.clientX - rect.left + canvas.scrollLeft - 65;
+                const y = t.clientY - rect.top + canvas.scrollTop - 65;
+
+                addComponent(compData, x, y);
+                document.getElementById('canvasPlaceholder').style.display = 'none';
+            }
+
+            document.addEventListener('touchmove', onTouchMove, { passive: false });
+            document.addEventListener('touchend', onTouchEnd);
+            document.addEventListener('touchcancel', onTouchEnd);
         }
 
         function addComponent(compData, x, y, forcedId) {
@@ -2560,6 +2685,7 @@
                 const slider = div.querySelector('.sim-slider');
                 slider.addEventListener('mousedown', function(e) { e.stopPropagation(); });
                 slider.addEventListener('click', function(e) { e.stopPropagation(); });
+                slider.addEventListener('touchstart', function(e) { e.stopPropagation(); }, { passive: true });
                 slider.addEventListener('input', function(e) {
                     e.stopPropagation();
                     const val = e.target.value;
@@ -2580,6 +2706,16 @@
                     if (!simulationRunning) return;
                     fireEvent(component.id, 'released');
                 });
+                div.addEventListener('touchstart', function(e) {
+                    if (!simulationRunning) return;
+                    if (e.target.classList.contains('component-remove')) return;
+                    flashComponent(component.id);
+                    fireEvent(component.id, 'pressed');
+                }, { passive: true });
+                div.addEventListener('touchend', function(e) {
+                    if (!simulationRunning) return;
+                    fireEvent(component.id, 'released');
+                });
             }
 
             makeDraggable(div);
@@ -2588,44 +2724,42 @@
 
         function makeDraggable(element) {
             let pos1 = 0, pos2 = 0, pos3 = 0, pos4 = 0;
-            
-            element.onmousedown = dragMouseDown;
-            
-            function dragMouseDown(e) {
-                if (e.target.classList.contains('component-remove')) return;
 
-                e.preventDefault();
-                pos3 = e.clientX;
-                pos4 = e.clientY;
-                document.onmouseup = closeDragElement;
-                document.onmousemove = elementDrag;
+            element.onmousedown = dragMouseDown;
+            element.addEventListener('touchstart', dragTouchStart, { passive: false });
+
+            function beginDrag(clientX, clientY) {
+                pos3 = clientX;
+                pos4 = clientY;
 
                 // .placed-component has `transition: all 0.3s` for its hover/active/
                 // selected glow effects. That transition also applies to top/left,
-                // so during a fast drag each mousemove reads offsetTop/offsetLeft
+                // so during a fast drag each move event reads offsetTop/offsetLeft
                 // mid-animation (still catching up to the previous target) instead
                 // of the just-set value, and the next delta gets added on top of
                 // that lagging base — the position falls further and further behind
-                // the mouse the faster you drag. Suspending the transition for the
+                // the pointer the faster you drag. Suspending the transition for the
                 // duration of the drag keeps offsetTop/offsetLeft exact on every
-                // mousemove, restoring 1:1 tracking; the smooth transition resumes
+                // move event, restoring 1:1 tracking; the smooth transition resumes
                 // for hover/selection effects once the drag ends.
                 element.style.transition = 'none';
             }
-            
-            function elementDrag(e) {
-                e.preventDefault();
-                pos1 = pos3 - e.clientX;
-                pos2 = pos4 - e.clientY;
-                pos3 = e.clientX;
-                pos4 = e.clientY;
-                
+
+            // Shared delta-based positioning core, used by both the mouse and
+            // touch move handlers below so they stay in exact sync (same math,
+            // same drag-lag fix) instead of two parallel implementations.
+            function moveTo(clientX, clientY) {
+                pos1 = pos3 - clientX;
+                pos2 = pos4 - clientY;
+                pos3 = clientX;
+                pos4 = clientY;
+
                 const newTop = element.offsetTop - pos2;
                 const newLeft = element.offsetLeft - pos1;
-                
+
                 element.style.top = Math.max(0, newTop) + 'px';
                 element.style.left = Math.max(0, newLeft) + 'px';
-                
+
                 // Update position in array
                 const comp = placedComponents.find(c => c.id === element.id);
                 if (comp) {
@@ -2633,10 +2767,53 @@
                     comp.y = element.offsetTop;
                 }
             }
-            
+
+            function dragMouseDown(e) {
+                if (e.target.classList.contains('component-remove')) return;
+
+                e.preventDefault();
+                beginDrag(e.clientX, e.clientY);
+                document.onmouseup = closeDragElement;
+                document.onmousemove = elementDrag;
+            }
+
+            function elementDrag(e) {
+                e.preventDefault();
+                moveTo(e.clientX, e.clientY);
+            }
+
             function closeDragElement() {
                 document.onmouseup = null;
                 document.onmousemove = null;
+                element.style.transition = '';
+            }
+
+            // ---- Touch equivalents (mousedown/mousemove/mouseup never fire from
+            // touch gestures) — same beginDrag()/moveTo() core as above. ----
+            function dragTouchStart(e) {
+                if (e.target.classList.contains('component-remove')) return;
+                if (e.touches.length !== 1) return; // ignore multi-touch gestures
+
+                e.preventDefault();
+                const touch = e.touches[0];
+                beginDrag(touch.clientX, touch.clientY);
+
+                document.addEventListener('touchmove', touchDrag, { passive: false });
+                document.addEventListener('touchend', closeTouchDragElement);
+                document.addEventListener('touchcancel', closeTouchDragElement);
+            }
+
+            function touchDrag(e) {
+                e.preventDefault();
+                const touch = e.touches[0];
+                if (!touch) return;
+                moveTo(touch.clientX, touch.clientY);
+            }
+
+            function closeTouchDragElement() {
+                document.removeEventListener('touchmove', touchDrag, { passive: false });
+                document.removeEventListener('touchend', closeTouchDragElement);
+                document.removeEventListener('touchcancel', closeTouchDragElement);
                 element.style.transition = '';
             }
         }
@@ -3600,7 +3777,13 @@
             
             listDiv.innerHTML = projects.map(p => {
                 const date = new Date(p.updated_at).toLocaleDateString();
-                const compCount = p.data.components ? p.data.components.length : 0;
+                // p.data can be null for older saved projects (or any record
+                // missing a data payload) — reading .components off it directly
+                // would throw, which openLoadModal()'s catch block then silently
+                // reports as a generic "Connection error", masking the real
+                // problem and leaving the list empty even though the fetch itself
+                // succeeded.
+                const compCount = (p.data && p.data.components) ? p.data.components.length : 0;
                 
                 return `
                     <div class="project-item">
