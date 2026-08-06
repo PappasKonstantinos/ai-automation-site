@@ -358,6 +358,75 @@
             transform: none;
         }
 
+        /* Mobile panel drawers (Component Library / Statistics). These rules
+           are inert above the 1200px breakpoint — the toggle buttons and
+           backdrop stay display:none by default, and the drawer positioning
+           for .panel:first-child/:last-child only takes effect inside the
+           @media (max-width: 1200px) block further down, so desktop layout
+           is completely unaffected. */
+        .panel-toggle-btn {
+            display: none;
+            position: fixed;
+            top: 50%;
+            transform: translateY(-50%);
+            z-index: 250;
+            width: 46px;
+            height: 46px;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid rgba(6, 182, 212, 0.4);
+            background: linear-gradient(135deg, #1a2332 0%, #0f1923 100%);
+            color: #06b6d4;
+            font-size: 20px;
+            cursor: pointer;
+            box-shadow: 0 4px 20px rgba(6, 182, 212, 0.4);
+            pointer-events: auto;
+        }
+
+        #componentsToggleBtn {
+            left: 0;
+            border-radius: 0 10px 10px 0;
+            border-left: none;
+        }
+
+        #statsToggleBtn {
+            right: 0;
+            border-radius: 10px 0 0 10px;
+            border-right: none;
+        }
+
+        .panel-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(4px);
+            z-index: 180;
+            pointer-events: auto;
+        }
+
+        .panel-backdrop.visible {
+            display: block;
+        }
+
+        .panel-close-btn {
+            display: none;
+            margin-left: auto;
+            background: none;
+            border: none;
+            color: #94a3b8;
+            font-size: 22px;
+            cursor: pointer;
+            line-height: 1;
+            position: relative;
+            z-index: 1;
+            pointer-events: auto;
+        }
+
+        .panel-close-btn:hover {
+            color: #06b6d4;
+        }
+
         .canvas-placeholder {
             position: absolute;
             top: 50%;
@@ -1044,9 +1113,41 @@
                 grid-template-columns: 1fr;
             }
 
+            /* Component Library / Statistics become slide-in drawers instead
+               of disappearing entirely, so they stay reachable on tablet/mobile. */
+            .panel-toggle-btn {
+                display: flex;
+            }
+
+            .panel-close-btn {
+                display: block;
+            }
+
             .panel:first-child,
             .panel:last-child {
-                display: none;
+                position: fixed;
+                top: 0;
+                height: 100vh;
+                width: 85vw;
+                max-width: 320px;
+                z-index: 200;
+                border-radius: 0;
+                transition: transform 0.3s ease;
+            }
+
+            .panel:first-child {
+                left: 0;
+                transform: translateX(-100%);
+            }
+
+            .panel:last-child {
+                right: 0;
+                transform: translateX(100%);
+            }
+
+            .panel:first-child.open,
+            .panel:last-child.open {
+                transform: translateX(0);
             }
         }
 
@@ -1123,10 +1224,11 @@
     <!-- Main Container -->
     <div class="container">
         <!-- Left Panel: Components -->
-        <div class="panel">
+        <div class="panel" id="componentsPanel">
             <div class="panel-header">
                 <span class="panel-icon">📦</span>
                 <h2 class="panel-title" id="componentsTitle">Components</h2>
+                <button class="panel-close-btn" onclick="closeAllPanels()" aria-label="Close">×</button>
             </div>
             <div class="component-tabs">
                 <button class="component-tab active" id="tabSmartHome" onclick="switchComponentTab('smart-home')">🏠 <span id="tabSmartHomeText">Smart Home</span></button>
@@ -1190,10 +1292,11 @@
         </div>
 
         <!-- Right Panel: Statistics & Scenarios -->
-        <div class="panel">
+        <div class="panel" id="statsPanel">
             <div class="panel-header">
                 <span class="panel-icon">📊</span>
                 <h2 class="panel-title" id="statsTitle">Statistics</h2>
+                <button class="panel-close-btn" onclick="closeAllPanels()" aria-label="Close">×</button>
             </div>
             
             <div class="stat-card">
@@ -1522,6 +1625,16 @@
             <div id="forgotAlert" style="margin-top: 15px;"></div>
         </div>
     </div>
+
+    <!-- Mobile panel drawer controls (only visible ≤1200px via CSS). Deliberately
+         placed as the LAST elements in <body> (after .container and every modal)
+         so they never depend on how .panel's CSS Grid ancestor (.container)
+         resolves stacking for its position:fixed descendants — they get their
+         own unambiguous top-level paint order purely from being last in the DOM,
+         on top of their already-explicit z-index. -->
+    <button class="panel-toggle-btn" id="componentsToggleBtn" onclick="togglePanel('componentsPanel')" aria-label="Toggle component library">📦</button>
+    <button class="panel-toggle-btn" id="statsToggleBtn" onclick="togglePanel('statsPanel')" aria-label="Toggle statistics">📊</button>
+    <div class="panel-backdrop" id="panelBackdrop" onclick="closeAllPanels()"></div>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script>
@@ -2165,6 +2278,27 @@
                         'Το Backend API είναι εκτός λειτουργίας ή μη προσβάσιμο';
                 }
             }
+        }
+
+        // ==================== MOBILE PANEL DRAWERS ====================
+        // Only meaningful ≤1200px (see the matching @media block in <style>);
+        // above that breakpoint the .open class has no visual effect since the
+        // drawer positioning rules are scoped inside the media query, and the
+        // toggle buttons/backdrop stay display:none, so this is a no-op there.
+        function togglePanel(panelId) {
+            const panel = document.getElementById(panelId);
+            const wasOpen = panel.classList.contains('open');
+            closeAllPanels();
+            if (!wasOpen) {
+                panel.classList.add('open');
+                document.getElementById('panelBackdrop').classList.add('visible');
+            }
+        }
+
+        function closeAllPanels() {
+            document.getElementById('componentsPanel').classList.remove('open');
+            document.getElementById('statsPanel').classList.remove('open');
+            document.getElementById('panelBackdrop').classList.remove('visible');
         }
 
         // ==================== LANGUAGE SWITCHING ====================
