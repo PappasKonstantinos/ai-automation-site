@@ -1157,6 +1157,18 @@
         @media (max-width: 1200px) {
             .container {
                 grid-template-columns: 1fr;
+                /* Both side panels get position:fixed below (taken out of grid
+                   flow), leaving .workspace as the sole in-flow grid item. With
+                   no explicit row track, browsers fall back to implicit
+                   grid-auto-rows:auto sizing, which isn't guaranteed to stretch
+                   to .container's own height (calc(100vh - 70px)) the same way
+                   in every engine. Naming the row explicitly removes that
+                   ambiguity so .workspace (and the canvas inside it) reliably
+                   gets the full available height instead of shrinking to its
+                   content's natural size. minmax(0, 1fr) also lets the row
+                   shrink below its content's min-content height if needed,
+                   same defensive reasoning as .workspace's min-width:0 below. */
+                grid-template-rows: minmax(0, 1fr);
             }
 
             /* Component Library / Statistics become slide-in drawers instead
@@ -1194,6 +1206,17 @@
             .panel:first-child.open,
             .panel:last-child.open {
                 transform: translateX(0);
+            }
+
+            /* Extra safety net alongside grid-template-rows above: pin
+               .workspace to the full height of its (now single) grid row
+               explicitly, and allow it to shrink below its content's natural
+               height (min-height:0) rather than overflowing it — the same
+               "grid item won't shrink below min-content" class of issue as
+               the min-width:0 fix already applied to .workspace generally. */
+            .workspace {
+                height: 100%;
+                min-height: 0;
             }
         }
 
@@ -2899,14 +2922,42 @@
             }
         }
 
-        function clearCanvas() {
+        // ==================== CUSTOM CONFIRM MODAL ====================
+        // Same visual pattern as the other .modal/.modal-content dialogs in
+        // this file. Used by clearCanvas() instead of native confirm(),
+        // which is known to behave unpredictably (or be visually jarring)
+        // in some mobile browsers/WebViews.
+        let confirmModalResolve = null;
+
+        function customConfirm(message) {
+            return new Promise(resolve => {
+                confirmModalResolve = resolve;
+                document.getElementById('confirmModalMessage').textContent = message;
+                document.getElementById('confirmModalCancelText').textContent = currentLang === 'en' ? 'Cancel' : 'Άκυρο';
+                document.getElementById('confirmModalOkText').textContent = currentLang === 'en' ? 'OK' : 'OK';
+                document.getElementById('confirmModal').classList.add('active');
+            });
+        }
+
+        function resolveConfirmModal(result) {
+            document.getElementById('confirmModal').classList.remove('active');
+            if (confirmModalResolve) {
+                confirmModalResolve(result);
+                confirmModalResolve = null;
+            }
+        }
+
+        async function clearCanvas() {
             if (placedComponents.length === 0) return;
 
             const msg = currentLang === 'en' ?
                 'Clear all components?' :
                 'Καθαρισμός όλων των εξαρτημάτων;';
 
-            if (!confirm(msg)) return;
+            // Native confirm() replaced with the in-page customConfirm()
+            // modal below — native dialogs can behave unpredictably in
+            // mobile browsers/WebViews. Same message, same OK/Cancel logic.
+            if (!(await customConfirm(msg))) return;
 
             placedComponents = [];
             selectedComponentIds = [];
@@ -3445,17 +3496,20 @@
         }
 
         // ==================== SCENARIOS ====================
-        function loadScenario(type) {
+        async function loadScenario(type) {
             if (placedComponents.length > 0) {
-                const msg = currentLang === 'en' ? 
-                    'This will clear current components. Continue?' : 
+                const msg = currentLang === 'en' ?
+                    'This will clear current components. Continue?' :
                     'Θα διαγραφούν τα τρέχοντα εξαρτήματα. Συνέχεια;';
-                
+
                 if (!confirm(msg)) return;
             }
-            
-            clearCanvas();
-            
+
+            // clearCanvas() is async (custom confirm modal) — must be awaited
+            // so the scenario's components aren't added before/regardless of
+            // whether the user actually confirms the clear.
+            await clearCanvas();
+
             const scenarioComponents = scenarios[type];
             scenarioComponents.forEach(sc => {
                 const compData = componentTypes[currentLang].find(c => c.id === sc.type);
@@ -3573,13 +3627,16 @@
             }
         }
 
-        function logout() {
+        async function logout() {
             localStorage.removeItem('iot_token');
             localStorage.removeItem('iot_user');
-            
+
             updateUIForLoggedOut();
-            clearCanvas();
-            
+            // clearCanvas() is async (custom confirm modal) — await so the
+            // "logged out" message still only appears once the clear has
+            // actually been resolved, same ordering as before.
+            await clearCanvas();
+
             showAlert(currentLang === 'en' ? 'Logged out successfully' : 'Αποσυνδεθήκατε επιτυχώς', 'info');
         }
 
@@ -3880,7 +3937,10 @@
                 const project = await response.json();
                 
                 if (response.ok) {
-                    clearCanvas();
+                    // clearCanvas() is async (custom confirm modal) — await
+                    // so the restored components aren't added before/regardless
+                    // of whether the user actually confirms the clear.
+                    await clearCanvas();
                     currentProjectId = projectId;
                     
                     if (project.data && project.data.components) {
@@ -4140,5 +4200,20 @@
 			<div id="resetAlert" style="margin-top: 15px;"></div>
 		</div>
 	</div>
+
+    <!-- Custom Confirm Dialog (replaces native confirm() — see customConfirm() / resolveConfirmModal() in the script) -->
+    <div class="modal" id="confirmModal">
+        <div class="modal-content" style="max-width: 400px;">
+            <p id="confirmModalMessage" style="margin-bottom: 25px; color: #e2e8f0; font-size: 15px;"></p>
+            <div class="modal-actions">
+                <button class="btn btn-dark" onclick="resolveConfirmModal(false)">
+                    <span id="confirmModalCancelText">Cancel</span>
+                </button>
+                <button class="btn btn-cyan" onclick="resolveConfirmModal(true)">
+                    <span id="confirmModalOkText">OK</span>
+                </button>
+            </div>
+        </div>
+    </div>
 </body>
 </html>
