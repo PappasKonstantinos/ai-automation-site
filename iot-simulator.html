@@ -2531,39 +2531,8 @@
         // Shows a small "ghost" that follows the finger, and on release, if the
         // finger is over the canvas, places the component via the exact same
         // addComponent() the mouse-based drop() handler already uses.
-        // ==== TEMPORARY DEBUG (touchend placement bug) ====
-        // Remove this flag and every "if (DEBUG_TOUCH_DND)" block below once
-        // touch placement is confirmed working reliably on real devices.
-        const DEBUG_TOUCH_DND = true;
-
-        function showTouchDebugOverlay(lines) {
-            let el = document.getElementById('touchDndDebugOverlay');
-            if (!el) {
-                el = document.createElement('div');
-                el.id = 'touchDndDebugOverlay';
-                el.style.cssText = 'position:fixed; top:0; left:0; right:0; z-index:99999; ' +
-                    'background:rgba(0,0,0,0.92); color:#39ff88; font-family:monospace; ' +
-                    'font-size:14px; line-height:1.6; padding:12px 14px; white-space:pre-wrap; ' +
-                    'word-break:break-all; max-height:70vh; overflow-y:auto; ' +
-                    'border-bottom:3px solid #39ff88;';
-                document.body.appendChild(el);
-            }
-            el.textContent = lines.join('\n');
-        }
-
-        function clearTouchDebugOverlay() {
-            const el = document.getElementById('touchDndDebugOverlay');
-            if (el) el.remove();
-        }
-        // ==== END TEMPORARY DEBUG SETUP ====
-
         function handleComponentTouchStart(ev) {
             if (ev.touches.length !== 1) return; // ignore multi-touch gestures
-
-            // The debug overlay from a previous drag attempt should stay
-            // readable until the user starts a new one — so it's only
-            // cleared here, at the start of the next touchstart.
-            if (DEBUG_TOUCH_DND) clearTouchDebugOverlay();
 
             const itemEl = ev.currentTarget;
             const componentId = itemEl.dataset.componentId;
@@ -2605,6 +2574,17 @@
                 // whole gesture exclusively on our own touchmove/touchend handlers;
                 // it's restored right after so mouse-based dragstart still works.
                 itemEl.draggable = false;
+
+                // On mobile the component library lives in a slide-in drawer
+                // that can cover the canvas underneath it. Root cause of the
+                // "drop does nothing" bug: the user was releasing their finger
+                // over the still-open drawer, not over the canvas, so the
+                // inside-canvas-bounds check was correctly returning false.
+                // Closing the drawer the moment a drag actually starts reveals
+                // the canvas so the user can see where they're dropping.
+                // (No-op above the ≤1200px breakpoint — see togglePanel()'s
+                // comment above closeAllPanels().)
+                closeAllPanels();
 
                 ghost = document.createElement('div');
                 ghost.className = 'touch-drag-ghost';
@@ -2670,38 +2650,14 @@
                 canvas.classList.remove('drag-over');
 
                 const t = (e.changedTouches && e.changedTouches[0]) || lastTouch;
+                if (!isOverCanvas(t.clientX, t.clientY)) return;
+
                 const rect = canvas.getBoundingClientRect();
-                const inside = isOverCanvas(t.clientX, t.clientY);
+                const x = t.clientX - rect.left + canvas.scrollLeft - 65;
+                const y = t.clientY - rect.top + canvas.scrollTop - 65;
 
-                // ==== TEMPORARY DEBUG ====
-                let addComponentCalled = false;
-                let addComponentError = null;
-                // ==== END TEMPORARY DEBUG ====
-
-                if (inside) {
-                    const x = t.clientX - rect.left + canvas.scrollLeft - 65;
-                    const y = t.clientY - rect.top + canvas.scrollTop - 65;
-                    if (DEBUG_TOUCH_DND) addComponentCalled = true;
-                    try {
-                        addComponent(compData, x, y);
-                        document.getElementById('canvasPlaceholder').style.display = 'none';
-                    } catch (err) {
-                        if (DEBUG_TOUCH_DND) addComponentError = (err && err.message) ? err.message : String(err);
-                        else throw err;
-                    }
-                }
-
-                if (DEBUG_TOUCH_DND) {
-                    showTouchDebugOverlay([
-                        '=== TOUCH DND DEBUG (temporary) ===',
-                        `touch clientX/Y: ${t.clientX}, ${t.clientY}`,
-                        `canvas rect: top=${rect.top.toFixed(1)} left=${rect.left.toFixed(1)} right=${rect.right.toFixed(1)} bottom=${rect.bottom.toFixed(1)}`,
-                        `inside canvas bounds: ${inside}`,
-                        `addComponent() called: ${addComponentCalled}`,
-                        `addComponent() error: ${addComponentError || '(none)'}`,
-                        `component: ${compData.id}`
-                    ]);
-                }
+                addComponent(compData, x, y);
+                document.getElementById('canvasPlaceholder').style.display = 'none';
             }
 
             document.addEventListener('touchmove', onTouchMove, { passive: false });
