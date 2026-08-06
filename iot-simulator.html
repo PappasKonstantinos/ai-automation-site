@@ -2531,8 +2531,39 @@
         // Shows a small "ghost" that follows the finger, and on release, if the
         // finger is over the canvas, places the component via the exact same
         // addComponent() the mouse-based drop() handler already uses.
+        // ==== TEMPORARY DEBUG (touchend placement bug) ====
+        // Remove this flag and every "if (DEBUG_TOUCH_DND)" block below once
+        // touch placement is confirmed working reliably on real devices.
+        const DEBUG_TOUCH_DND = true;
+
+        function showTouchDebugOverlay(lines) {
+            let el = document.getElementById('touchDndDebugOverlay');
+            if (!el) {
+                el = document.createElement('div');
+                el.id = 'touchDndDebugOverlay';
+                el.style.cssText = 'position:fixed; top:0; left:0; right:0; z-index:99999; ' +
+                    'background:rgba(0,0,0,0.92); color:#39ff88; font-family:monospace; ' +
+                    'font-size:14px; line-height:1.6; padding:12px 14px; white-space:pre-wrap; ' +
+                    'word-break:break-all; max-height:70vh; overflow-y:auto; ' +
+                    'border-bottom:3px solid #39ff88;';
+                document.body.appendChild(el);
+            }
+            el.textContent = lines.join('\n');
+        }
+
+        function clearTouchDebugOverlay() {
+            const el = document.getElementById('touchDndDebugOverlay');
+            if (el) el.remove();
+        }
+        // ==== END TEMPORARY DEBUG SETUP ====
+
         function handleComponentTouchStart(ev) {
             if (ev.touches.length !== 1) return; // ignore multi-touch gestures
+
+            // The debug overlay from a previous drag attempt should stay
+            // readable until the user starts a new one — so it's only
+            // cleared here, at the start of the next touchstart.
+            if (DEBUG_TOUCH_DND) clearTouchDebugOverlay();
 
             const itemEl = ev.currentTarget;
             const componentId = itemEl.dataset.componentId;
@@ -2540,24 +2571,47 @@
             if (!compData) return;
 
             const startTouch = ev.touches[0];
+            const startX = startTouch.clientX;
+            const startY = startTouch.clientY;
             let lastTouch = startTouch;
 
-            // itemEl.draggable=true (needed for the desktop native dragstart)
-            // can make some mobile browsers (notably Android Chrome) hand this
-            // same touch gesture to their own native drag-and-drop recognition
-            // instead of letting it run as a normal touch sequence — the ghost
-            // still visually tracks the finger, but touchend then never resolves
-            // through our own logic, so nothing ever gets placed. Disabling
-            // "draggable" for the duration of the touch interaction keeps the
-            // whole gesture exclusively on our own touchmove/touchend handlers;
-            // it's restored right after so mouse-based dragstart still works.
-            itemEl.draggable = false;
+            // Scroll-vs-drag: don't hijack the gesture immediately. Wait a
+            // short moment (long-press) before turning it into a drag. If the
+            // finger moves more than a small threshold before that timer
+            // fires, treat it as a normal scroll/swipe on the component list
+            // and never start the drag at all — native scrolling proceeds
+            // untouched since we never called preventDefault().
+            const LONG_PRESS_MS = 180;
+            const MOVE_CANCEL_PX = 10;
+            let dragStarted = false;
+            let settled = false; // true once cancelled or ended
+            let ghost = null;
 
-            const ghost = document.createElement('div');
-            ghost.className = 'touch-drag-ghost';
-            ghost.innerHTML = `<div class="placed-icon">${compData.icon}</div><div class="placed-name">${compData.name}</div>`;
-            positionGhost(ghost, startTouch.clientX, startTouch.clientY);
-            document.body.appendChild(ghost);
+            const longPressTimer = setTimeout(() => {
+                if (settled) return;
+                beginDrag(lastTouch);
+            }, LONG_PRESS_MS);
+
+            function beginDrag(touch) {
+                dragStarted = true;
+
+                // itemEl.draggable=true (needed for the desktop native dragstart)
+                // can make some mobile browsers (notably Android Chrome) hand this
+                // same touch gesture to their own native drag-and-drop recognition
+                // instead of letting it run as a normal touch sequence — the ghost
+                // still visually tracks the finger, but touchend then never resolves
+                // through our own logic, so nothing ever gets placed. Disabling
+                // "draggable" for the duration of the touch interaction keeps the
+                // whole gesture exclusively on our own touchmove/touchend handlers;
+                // it's restored right after so mouse-based dragstart still works.
+                itemEl.draggable = false;
+
+                ghost = document.createElement('div');
+                ghost.className = 'touch-drag-ghost';
+                ghost.innerHTML = `<div class="placed-icon">${compData.icon}</div><div class="placed-name">${compData.name}</div>`;
+                positionGhost(ghost, touch.clientX, touch.clientY);
+                document.body.appendChild(ghost);
+            }
 
             function positionGhost(el, clientX, clientY) {
                 el.style.left = (clientX - 65) + 'px';
@@ -2569,19 +2623,46 @@
                 return clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom;
             }
 
+            function cleanupListeners() {
+                document.removeEventListener('touchmove', onTouchMove, { passive: false });
+                document.removeEventListener('touchend', onTouchEnd);
+                document.removeEventListener('touchcancel', onTouchEnd);
+            }
+
             function onTouchMove(e) {
-                e.preventDefault(); // suppress page scroll while dragging a component
                 const t = e.touches[0];
                 if (!t) return;
                 lastTouch = t;
+
+                if (!dragStarted) {
+                    // Still in the "deciding" window: if the finger has already
+                    // moved noticeably before the long-press timer fired, this
+                    // is a scroll/swipe, not a drag — bail out and let the
+                    // browser handle the scroll natively (no preventDefault
+                    // has been called, so nothing needs to be undone).
+                    const dx = Math.abs(t.clientX - startX);
+                    const dy = Math.abs(t.clientY - startY);
+                    if (dx > MOVE_CANCEL_PX || dy > MOVE_CANCEL_PX) {
+                        settled = true;
+                        clearTimeout(longPressTimer);
+                        cleanupListeners();
+                    }
+                    return;
+                }
+
+                e.preventDefault(); // suppress page scroll while dragging a component
                 positionGhost(ghost, t.clientX, t.clientY);
                 document.getElementById('canvas').classList.toggle('drag-over', isOverCanvas(t.clientX, t.clientY));
             }
 
             function onTouchEnd(e) {
-                document.removeEventListener('touchmove', onTouchMove, { passive: false });
-                document.removeEventListener('touchend', onTouchEnd);
-                document.removeEventListener('touchcancel', onTouchEnd);
+                clearTimeout(longPressTimer);
+                if (settled) { cleanupListeners(); return; }
+                settled = true;
+                cleanupListeners();
+
+                if (!dragStarted) return; // tap/scroll that never became a drag
+
                 itemEl.draggable = true;
                 ghost.remove();
 
@@ -2589,14 +2670,38 @@
                 canvas.classList.remove('drag-over');
 
                 const t = (e.changedTouches && e.changedTouches[0]) || lastTouch;
-                if (!isOverCanvas(t.clientX, t.clientY)) return;
-
                 const rect = canvas.getBoundingClientRect();
-                const x = t.clientX - rect.left + canvas.scrollLeft - 65;
-                const y = t.clientY - rect.top + canvas.scrollTop - 65;
+                const inside = isOverCanvas(t.clientX, t.clientY);
 
-                addComponent(compData, x, y);
-                document.getElementById('canvasPlaceholder').style.display = 'none';
+                // ==== TEMPORARY DEBUG ====
+                let addComponentCalled = false;
+                let addComponentError = null;
+                // ==== END TEMPORARY DEBUG ====
+
+                if (inside) {
+                    const x = t.clientX - rect.left + canvas.scrollLeft - 65;
+                    const y = t.clientY - rect.top + canvas.scrollTop - 65;
+                    if (DEBUG_TOUCH_DND) addComponentCalled = true;
+                    try {
+                        addComponent(compData, x, y);
+                        document.getElementById('canvasPlaceholder').style.display = 'none';
+                    } catch (err) {
+                        if (DEBUG_TOUCH_DND) addComponentError = (err && err.message) ? err.message : String(err);
+                        else throw err;
+                    }
+                }
+
+                if (DEBUG_TOUCH_DND) {
+                    showTouchDebugOverlay([
+                        '=== TOUCH DND DEBUG (temporary) ===',
+                        `touch clientX/Y: ${t.clientX}, ${t.clientY}`,
+                        `canvas rect: top=${rect.top.toFixed(1)} left=${rect.left.toFixed(1)} right=${rect.right.toFixed(1)} bottom=${rect.bottom.toFixed(1)}`,
+                        `inside canvas bounds: ${inside}`,
+                        `addComponent() called: ${addComponentCalled}`,
+                        `addComponent() error: ${addComponentError || '(none)'}`,
+                        `component: ${compData.id}`
+                    ]);
+                }
             }
 
             document.addEventListener('touchmove', onTouchMove, { passive: false });
