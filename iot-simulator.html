@@ -194,6 +194,18 @@
             padding: 20px;
             backdrop-filter: blur(10px);
             overflow-y: auto;
+            /* Long-pressing a .component-item to start a touch-drag can be
+               misread by Android (notably Samsung) as a text-selection
+               gesture, popping its native selection magnifier/callout over
+               the whole screen. Disabling selection/callout at the panel
+               level (not just on the items) covers any stray touch targets
+               (icons, text nodes) inside the drawer too. touch-action is
+               intentionally NOT set here — the panel needs to stay natively
+               scrollable for the sidebar list. */
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
         }
 
         .panel-header {
@@ -267,6 +279,22 @@
             display: flex;
             align-items: center;
             gap: 12px;
+            /* Prevents Android's native long-press text-selection magnifier
+               from popping up during the touch-drag long-press threshold
+               (handleComponentTouchStart's 180ms window) — without this,
+               holding a finger still on the item can be misread as a
+               selection gesture instead of the start of a drag. */
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            /* 'manipulation' (not 'none') deliberately keeps native
+               pan/scroll available — handleComponentTouchStart's
+               scroll-vs-drag heuristic depends on the browser still being
+               able to scroll the list natively when a touch turns out to be
+               a fast swipe rather than a long-press-and-hold. It only drops
+               double-tap-zoom, which nothing here needs anyway. */
+            touch-action: manipulation;
         }
 
         .component-item:hover {
@@ -330,6 +358,16 @@
             position: relative;
             overflow: auto;
             min-height: 400px;
+            /* Same long-press magnifier/selection-callout prevention as
+               .panel above, applied at the container level so it also
+               covers the drop target area itself and anything dropped-onto
+               empty canvas space, not just the placed components. No
+               touch-action override here — the canvas needs to stay
+               natively pannable by touch when it overflows its container. */
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
         }
 
         .canvas-container.drag-over {
@@ -514,6 +552,21 @@
             min-width: 130px;
             transition: all 0.3s;
             box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+            /* Same reasoning as .component-item: prevents Android's native
+               long-press text-selection magnifier/callout from appearing
+               while the user holds a placed component to reposition it. */
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            /* Unlike .component-item, makeDraggable()'s touchstart
+               (dragTouchStart) already calls preventDefault() immediately
+               and unconditionally — there's no scroll-vs-drag threshold to
+               preserve here, the gesture is always a reposition-drag from
+               the first touch. touch-action:none is therefore safe and
+               gives the strongest guarantee against any native gesture
+               (scroll/select/zoom) starting on top of a placed component. */
+            touch-action: none;
         }
 
         .placed-component:hover {
@@ -2554,6 +2607,18 @@
         // Shows a small "ghost" that follows the finger, and on release, if the
         // finger is over the canvas, places the component via the exact same
         // addComponent() the mouse-based drop() handler already uses.
+        //
+        // Deliberately NOT calling e.preventDefault() here in touchstart:
+        // the .component-item CSS (-webkit-user-select/-webkit-touch-callout/
+        // touch-action:manipulation) already prevents Android's native
+        // long-press text-selection magnifier from appearing, which was the
+        // actual cause of the "screen goes blurry while holding" symptom —
+        // no JS-side gesture suppression needed for that. Calling
+        // preventDefault() unconditionally in touchstart would additionally
+        // suppress native scrolling from the very first touch, which would
+        // break the scroll-vs-drag long-press threshold below (it relies on
+        // native scroll still being possible until we've actually decided
+        // this gesture is a drag).
         function handleComponentTouchStart(ev) {
             if (ev.touches.length !== 1) return; // ignore multi-touch gestures
 
@@ -2878,6 +2943,13 @@
                 if (e.target.classList.contains('component-remove')) return;
                 if (e.touches.length !== 1) return; // ignore multi-touch gestures
 
+                // Already calls preventDefault() immediately/unconditionally
+                // (no scroll-vs-drag threshold here — repositioning an
+                // already-placed component always starts dragging right
+                // away), so combined with .placed-component's CSS
+                // (touch-action:none, user-select:none, touch-callout:none)
+                // this fully suppresses any native gesture — including the
+                // long-press text-selection magnifier — from the first touch.
                 e.preventDefault();
                 const touch = e.touches[0];
                 beginDrag(touch.clientX, touch.clientY);
