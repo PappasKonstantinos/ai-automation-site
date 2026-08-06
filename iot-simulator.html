@@ -2459,12 +2459,24 @@
             
             function dragMouseDown(e) {
                 if (e.target.classList.contains('component-remove')) return;
-                
+
                 e.preventDefault();
                 pos3 = e.clientX;
                 pos4 = e.clientY;
                 document.onmouseup = closeDragElement;
                 document.onmousemove = elementDrag;
+
+                // .placed-component has `transition: all 0.3s` for its hover/active/
+                // selected glow effects. That transition also applies to top/left,
+                // so during a fast drag each mousemove reads offsetTop/offsetLeft
+                // mid-animation (still catching up to the previous target) instead
+                // of the just-set value, and the next delta gets added on top of
+                // that lagging base — the position falls further and further behind
+                // the mouse the faster you drag. Suspending the transition for the
+                // duration of the drag keeps offsetTop/offsetLeft exact on every
+                // mousemove, restoring 1:1 tracking; the smooth transition resumes
+                // for hover/selection effects once the drag ends.
+                element.style.transition = 'none';
             }
             
             function elementDrag(e) {
@@ -2491,6 +2503,7 @@
             function closeDragElement() {
                 document.onmouseup = null;
                 document.onmousemove = null;
+                element.style.transition = '';
             }
         }
 
