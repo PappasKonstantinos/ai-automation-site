@@ -309,7 +309,7 @@
         }
 
         .component-icon {
-            font-size: 28px;
+            font-size: 23px; /* was 28px — ~18% smaller, sidebar library list only */
             filter: drop-shadow(0 0 5px rgba(6, 182, 212, 0.5));
         }
 
@@ -1828,9 +1828,19 @@
         const SENSOR_SLIDER_CONFIG = {
             'temp-sensor':     { min: -10, max: 50,  step: 0.5, event: 'temperatureChanged' },
             'humidity-sensor': { min: 0,   max: 100, step: 1,   event: 'humidityChanged' },
-            'analog-input':    { min: 0,   max: 100, step: 1,   event: 'value' }
+            'analog-input':    { min: 0,   max: 100, step: 1,   event: 'value' },
+            // Same pattern as Temperature Sensor (same event name too — a
+            // thermostat reading is still a temperature reading), just a
+            // narrower, room-temperature-appropriate range.
+            'thermostat':      { min: 10,  max: 35,  step: 0.5, event: 'temperatureChanged' }
         };
-        const COVERED_COMPONENT_IDS = [...TRIGGER_COMPONENT_IDS, ...TARGET_COMPONENT_IDS, ...Object.keys(SENSOR_SLIDER_CONFIG)];
+        // "both"-role controller/gateway components: no autonomous event-firing
+        // of their own yet, but they DO properly receive actions via
+        // executeAction() as targets. Covering them here stops the old
+        // random-tick flavor text/glow (below) from firing on top of — and
+        // visually conflicting with — real connection-driven state.
+        const CONTROLLER_COMPONENT_IDS = ['plc', 'gateway', 'timer'];
+        const COVERED_COMPONENT_IDS = [...TRIGGER_COMPONENT_IDS, ...TARGET_COMPONENT_IDS, ...CONTROLLER_COMPONENT_IDS, ...Object.keys(SENSOR_SLIDER_CONFIG)];
 
         // Looks up every connection whose source/sourceEvent match, evaluates any
         // numeric condition, and executes the action on the target for the ones
@@ -1860,6 +1870,45 @@
 
                 executeAction(conn.target, conn.targetAction);
             });
+        }
+
+        // Analog-type sources (Temperature/Humidity/Analog Input/Thermostat)
+        // don't receive actions — they only ever fire events — so they never
+        // go through executeAction()'s on/off glow. This gives them the same
+        // "on" glow (via the same componentRuntimeState/.active mechanism)
+        // whenever the current slider value passes ANY condition on ANY of
+        // their own outgoing connections. If a source has 2+ connections with
+        // different thresholds, it shows "on" if ANY one of them currently
+        // passes. A source with no connections (or none with a condition)
+        // never has anything to evaluate, so it just never lights up — same
+        // neutral/base look as before, no separate "off" indicator needed.
+        function updateSensorConditionGlow(componentInstanceId, eventName, value) {
+            if (!simulationRunning) return;
+
+            const numValue = parseFloat(value);
+            const relevant = connections.filter(function(conn) {
+                return conn.source === componentInstanceId && conn.sourceEvent === eventName && conn.condition;
+            });
+
+            let anyPass = false;
+            if (!isNaN(numValue)) {
+                anyPass = relevant.some(function(conn) {
+                    const numThreshold = parseFloat(conn.condition.value);
+                    if (isNaN(numThreshold)) return false;
+                    switch (conn.condition.operator) {
+                        case '>': return numValue > numThreshold;
+                        case '<': return numValue < numThreshold;
+                        case '>=': return numValue >= numThreshold;
+                        case '<=': return numValue <= numThreshold;
+                        case '==': return numValue === numThreshold;
+                        default: return false;
+                    }
+                });
+            }
+
+            const state = componentRuntimeState[componentInstanceId] || (componentRuntimeState[componentInstanceId] = {});
+            state.on = anyPass;
+            updateComponentVisual(componentInstanceId);
         }
 
         // Updates a simple runtime on/off state for the target component and
@@ -1903,13 +1952,42 @@
                 case 'toggle':
                     state.on = !state.on;
                     break;
+                case 'publish':
+                    // IoT Gateway's only handled action. Not a persistent on/off
+                    // state (a gateway doesn't stay "on" after publishing a
+                    // message) — just a momentary flash + label, same visual
+                    // language as a trigger component firing, then reverts.
+                    state.lastAction = actionName;
+                    flashComponent(componentInstanceId);
+                    showTemporaryLabel(componentInstanceId, currentLang === 'en' ? 'Published' : 'Δημοσιεύτηκε', 1200);
+                    return;
                 default:
-                    // Unknown/unhandled action (e.g. gateway "publish"): just record it.
+                    // Unknown/unhandled action: just record it.
                     break;
             }
 
             state.lastAction = actionName;
             updateComponentVisual(componentInstanceId);
+        }
+
+        // Briefly overrides a component's displayed value with a short status
+        // text (e.g. IoT Gateway showing "Published" after a publish action),
+        // then reverts to whatever its normal (non-runtime-state) value/unit
+        // display is. Deliberately independent of updateComponentVisual()'s
+        // stateLabels — this isn't a persistent on/off state.
+        function showTemporaryLabel(componentInstanceId, text, ms) {
+            const el = document.getElementById(componentInstanceId);
+            if (!el) return;
+            const valueDiv = el.querySelector('.placed-value');
+            if (!valueDiv) return;
+
+            valueDiv.textContent = text;
+            setTimeout(function() {
+                const inst = getComponentInstanceById(componentInstanceId);
+                if (inst && document.getElementById(componentInstanceId)) {
+                    valueDiv.textContent = inst.value + inst.unit;
+                }
+            }, ms);
         }
 
         // Per-component-type visual for the "on" runtime state: toggles the
@@ -1940,6 +2018,14 @@
                 'alarm':          isOn ? { en: 'ALERT', gr: 'ΣΥΝΑΓΕΡΜΟΣ' }    : { en: 'OK', gr: 'OK' },
                 'digital-output': isOn ? { en: 'HIGH', gr: 'HIGH' }          : { en: 'LOW', gr: 'LOW' },
                 'analog-output':  isOn ? { en: 'ACTIVE', gr: 'ΕΝΕΡΓΟ' }       : { en: 'IDLE', gr: 'ΑΝΕΝΕΡΓΟ' },
+                // "both"-role controllers, once they actually receive a real
+                // action via executeAction() as a target (setOutput / start
+                // /stop /reset) — same glow mechanism, now with a matching label
+                // instead of glow-with-no-text. Gateway is deliberately absent
+                // here: its only handled action ("publish") is a momentary
+                // event, not a persistent on/off state — see executeAction().
+                'plc':            isOn ? { en: 'ACTIVE', gr: 'ΕΝΕΡΓΟ' }       : { en: 'IDLE', gr: 'ΑΔΡΑΝΕΣ' },
+                'timer':          isOn ? { en: 'Running', gr: 'Σε λειτουργία' } : { en: 'Stopped', gr: 'Σταματημένος' },
                 // Trigger-type components with their own persistent on/off visual.
                 'switch':           isOn ? { en: 'ON', gr: 'ΑΝΟΙΧΤΟΣ' }        : { en: 'OFF', gr: 'ΚΛΕΙΣΤΟΣ' },
                 'digital-input':    isOn ? { en: 'HIGH', gr: 'HIGH' }         : { en: 'LOW', gr: 'LOW' },
@@ -2791,6 +2877,7 @@
                     if (compData.id === 'temp-sensor') return '22';
                     if (compData.id === 'humidity-sensor') return '45';
                     if (compData.id === 'motion-sensor') return 'OFF';
+                    if (compData.id === 'thermostat') return '22';
                     return '0';
                 case 'actuator':
                     return '0';
@@ -2841,6 +2928,7 @@
                     const valueDiv = div.querySelector('.placed-value');
                     if (valueDiv) valueDiv.textContent = val + component.unit;
                     fireEvent(component.id, sliderCfg.event, val);
+                    updateSensorConditionGlow(component.id, sliderCfg.event, val);
                 });
             }
 
