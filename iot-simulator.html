@@ -1804,7 +1804,7 @@
         // Component ids whose live behaviour is now driven by the engine below
         // instead of the old random-value-per-tick interval.
         const TRIGGER_COMPONENT_IDS = ['button', 'switch', 'motion-sensor', 'digital-input', 'proximity-sensor', 'push-button'];
-        const TARGET_COMPONENT_IDS = ['lamp', 'valve', 'motor', 'smart-plug', 'door-lock', 'alarm', 'digital-output', 'analog-output', 'contactor'];
+        const TARGET_COMPONENT_IDS = ['lamp', 'valve', 'motor', 'smart-plug', 'door-lock', 'alarm', 'digital-output', 'analog-output', 'contactor', 'display'];
 
         // Trigger-type components with a persistent on/off nature: clicking them
         // during simulation toggles their OWN visual state (same .active + label
@@ -1868,7 +1868,10 @@
                     if (!pass) return;
                 }
 
-                executeAction(conn.target, conn.targetAction);
+                // The raw value (if any) is forwarded as-is — most actions
+                // ignore it (they're simple on/off), but generic value-sink
+                // targets like Display's "setValue" use it directly.
+                executeAction(conn.target, conn.targetAction, value);
             });
         }
 
@@ -1915,13 +1918,27 @@
         // refreshes its visual. Every action this pass maps onto a single
         // boolean (`on`) — there's no value pipeline for actions yet (e.g.
         // setBrightness/setSpeed just flip the component "active").
-        function executeAction(componentInstanceId, actionName) {
+        function executeAction(componentInstanceId, actionName, value = null) {
             if (!simulationRunning) return;
 
             const inst = getComponentInstanceById(componentInstanceId);
             if (!inst) return;
 
             const state = componentRuntimeState[componentInstanceId] || (componentRuntimeState[componentInstanceId] = {});
+
+            // Display is a generic value sink, not an on/off actuator: it
+            // accepts whatever comes through (boolean/number/string, whatever
+            // the source fired) and just remembers the value + its type so
+            // updateComponentVisual() can render it appropriately. Kept
+            // separate from the on/off switch below so analog-output's own
+            // "setValue" (a real on/off action) is completely unaffected.
+            if (actionName === 'setValue' && inst.componentId === 'display') {
+                state.displayValue = value;
+                state.displayValueType = typeof value;
+                state.lastAction = actionName;
+                updateComponentVisual(componentInstanceId);
+                return;
+            }
 
             switch (actionName) {
                 case 'turnOn':
@@ -2000,6 +2017,14 @@
             const inst = getComponentInstanceById(componentInstanceId);
             if (!inst) return;
 
+            // Display doesn't fit the generic boolean-on/off glow+label
+            // pattern below — it renders whatever value type it last
+            // received, so it gets its own dedicated visual handling.
+            if (inst.componentId === 'display') {
+                updateDisplayVisual(el, componentRuntimeState[componentInstanceId] || {});
+                return;
+            }
+
             const state = componentRuntimeState[componentInstanceId] || {};
             const isOn = !!state.on;
 
@@ -2036,6 +2061,40 @@
             const label = stateLabels[inst.componentId];
             if (label) {
                 valueDiv.textContent = label[currentLang] || label.en;
+            }
+        }
+
+        // Display-specific rendering: shows whatever value type it last
+        // received via "setValue" (see executeAction()) — boolean gets the
+        // same ON/OFF glow pattern as every other on/off target, number is
+        // rounded to 1 decimal, string is shown as-is; neither of the latter
+        // two carry any on/off meaning, so no glow. Before anything has ever
+        // been received (no connection, or simulation just started), shows a
+        // neutral placeholder instead.
+        function updateDisplayVisual(el, state) {
+            const valueDiv = el.querySelector('.placed-value');
+            if (!valueDiv) return;
+
+            if (!('displayValue' in state)) {
+                el.classList.remove('active');
+                valueDiv.textContent = '—';
+                return;
+            }
+
+            const val = state.displayValue;
+            const type = state.displayValueType;
+
+            if (type === 'boolean') {
+                el.classList.toggle('active', !!val);
+                valueDiv.textContent = val
+                    ? (currentLang === 'en' ? 'ON' : 'ΕΝΕΡΓΟ')
+                    : (currentLang === 'en' ? 'OFF' : 'ΑΝΕΝΕΡΓΟ');
+            } else if (type === 'number') {
+                el.classList.remove('active');
+                valueDiv.textContent = Number(val).toFixed(1);
+            } else {
+                el.classList.remove('active');
+                valueDiv.textContent = String(val);
             }
         }
 
@@ -2077,7 +2136,12 @@
 
             const evtCfg = TRIGGER_STATE_EVENTS[typeId];
             if (evtCfg) {
-                fireEvent(componentId, state.on ? evtCfg.onEvent : evtCfg.offEvent);
+                // Forward the actual boolean alongside the event name — lets a
+                // generic value-sink target (e.g. Display's "setValue") render
+                // true/false correctly, regardless of which of the two paired
+                // events fired. Ignored by ordinary on/off actions, which key
+                // off the action name only, same as before.
+                fireEvent(componentId, state.on ? evtCfg.onEvent : evtCfg.offEvent, state.on);
             }
         }
 
@@ -2133,6 +2197,7 @@
                 { id: 'motor', icon: '⚙️', name: 'Motor/Actuator', desc: 'Controls movement', type: 'actuator', unit: 'RPM', role: 'target', category: 'both', events: ['stateChanged'], actions: ['start', 'stop', 'setSpeed'] },
                 { id: 'valve', icon: '🔧', name: 'Valve', desc: 'Flow control', type: 'actuator', unit: '%', role: 'target', category: 'both', events: ['stateChanged'], actions: ['open', 'close', 'setPosition'] },
                 { id: 'alarm', icon: '🚨', name: 'Alarm System', desc: 'Alert notifications', type: 'output', unit: '', role: 'target', category: 'both', events: ['triggered', 'cleared'], actions: ['trigger', 'clear'] },
+                { id: 'display', icon: '📟', name: 'Display', desc: 'Shows values from connected sources', type: 'output', unit: '', role: 'target', category: 'both', events: [], actions: ['setValue'] },
 
                 // ---- Smart Home ----
                 { id: 'button', icon: '🔘', name: 'Button', desc: 'Momentary press trigger', type: 'sensor', unit: null, role: 'source', category: 'smart-home', events: ['press'], actions: [] },
@@ -2162,6 +2227,7 @@
                 { id: 'motor', icon: '⚙️', name: 'Κινητήρας', desc: 'Έλεγχος κίνησης', type: 'actuator', unit: 'RPM', role: 'target', category: 'both', events: ['stateChanged'], actions: ['start', 'stop', 'setSpeed'] },
                 { id: 'valve', icon: '🔧', name: 'Βαλβίδα', desc: 'Έλεγχος ροής', type: 'actuator', unit: '%', role: 'target', category: 'both', events: ['stateChanged'], actions: ['open', 'close', 'setPosition'] },
                 { id: 'alarm', icon: '🚨', name: 'Συναγερμός', desc: 'Ειδοποιήσεις', type: 'output', unit: '', role: 'target', category: 'both', events: ['triggered', 'cleared'], actions: ['trigger', 'clear'] },
+                { id: 'display', icon: '📟', name: 'Οθόνη', desc: 'Εμφανίζει τιμές από συνδεδεμένες πηγές', type: 'output', unit: '', role: 'target', category: 'both', events: [], actions: ['setValue'] },
 
                 // ---- Smart Home ----
                 { id: 'button', icon: '🔘', name: 'Κουμπί', desc: 'Στιγμιαίο πάτημα', type: 'sensor', unit: null, role: 'source', category: 'smart-home', events: ['press'], actions: [] },
@@ -2872,6 +2938,10 @@
         }
 
         function getInitialValue(compData) {
+            // Neutral placeholder before Display has ever received a value
+            // (no connection yet, or simulation not started) — same "—" used
+            // by updateDisplayVisual() once the simulation is running.
+            if (compData.id === 'display') return '—';
             switch (compData.type) {
                 case 'sensor':
                     if (compData.id === 'temp-sensor') return '22';
@@ -2924,7 +2994,12 @@
                 slider.addEventListener('touchstart', function(e) { e.stopPropagation(); }, { passive: true });
                 slider.addEventListener('input', function(e) {
                     e.stopPropagation();
-                    const val = e.target.value;
+                    // A real Number (not the raw string the <input type=range>
+                    // element reports) so anything downstream that cares about
+                    // the value's JS type — e.g. Display's setValue, which
+                    // renders differently per typeof — sees an actual number,
+                    // matching what an analog sensor reading conceptually is.
+                    const val = parseFloat(e.target.value);
                     const valueDiv = div.querySelector('.placed-value');
                     if (valueDiv) valueDiv.textContent = val + component.unit;
                     fireEvent(component.id, sliderCfg.event, val);
@@ -3436,17 +3511,41 @@
             if (!targetType) {
                 select.innerHTML = '<option value="">--</option>';
                 select.disabled = true;
+                select.style.display = '';
                 label.textContent = currentLang === 'en' ? '...then the target will...' : '...τότε ο στόχος θα...';
                 return;
             }
 
+            const actions = targetType.actions || [];
+
+            // Exactly one possible action (e.g. Display's "setValue") — nothing
+            // to actually choose, so skip the dropdown entirely: auto-select it
+            // and fold the action name into the label instead of showing a
+            // single-option select. General-purpose, not Display-specific —
+            // applies to any current/future target type with just one action.
+            if (actions.length === 1) {
+                const opt = document.createElement('option');
+                opt.value = actions[0];
+                opt.textContent = humanizeIdentifier(actions[0]);
+                select.appendChild(opt);
+                select.value = actions[0];
+                select.disabled = false;
+                select.style.display = 'none';
+
+                label.textContent = currentLang === 'en'
+                    ? `...then ${targetInst.name} will ${humanizeIdentifier(actions[0]).toLowerCase()}`
+                    : `...τότε το ${targetInst.name} θα κάνει ${humanizeIdentifier(actions[0])}`;
+                return;
+            }
+
             select.disabled = false;
+            select.style.display = '';
             const placeholder = document.createElement('option');
             placeholder.value = '';
             placeholder.textContent = currentLang === 'en' ? 'Select action...' : 'Επίλεξε ενέργεια...';
             select.appendChild(placeholder);
 
-            (targetType.actions || []).forEach(act => {
+            actions.forEach(act => {
                 const opt = document.createElement('option');
                 opt.value = act;
                 opt.textContent = humanizeIdentifier(act);
@@ -3495,11 +3594,17 @@
                 const eventVal = document.getElementById('eventSelect').value;
                 const actionVal = document.getElementById('actionSelect').value;
 
+                // A condition is OPTIONAL even when the field is shown (numeric
+                // event selected): leaving it blank means "forward the value
+                // unconditionally" — needed for targets like Display that just
+                // want to show the live value, not gate an on/off action behind
+                // a threshold. If something IS entered, it still has to be a
+                // valid number.
                 let conditionOk = true;
                 const conditionVisible = document.getElementById('conditionGroup').style.display !== 'none';
                 if (conditionVisible) {
                     const val = document.getElementById('conditionValue').value;
-                    conditionOk = val !== '' && !isNaN(parseFloat(val));
+                    conditionOk = val === '' || !isNaN(parseFloat(val));
                 }
 
                 contentOk = !!(eventVal && actionVal && conditionOk);
@@ -3547,10 +3652,17 @@
                 const conditionVisible = document.getElementById('conditionGroup').style.display !== 'none';
                 let condition = null;
                 if (conditionVisible) {
-                    const operator = document.getElementById('conditionOperator').value;
-                    const value = parseFloat(document.getElementById('conditionValue').value);
-                    if (isNaN(value)) return;
-                    condition = { operator: operator, value: value };
+                    const rawValue = document.getElementById('conditionValue').value;
+                    // Left blank -> unconditional forward (condition stays
+                    // null), same as any source whose event never shows the
+                    // condition field at all. Only reject genuinely invalid
+                    // (non-numeric, non-empty) input.
+                    if (rawValue !== '') {
+                        const operator = document.getElementById('conditionOperator').value;
+                        const value = parseFloat(rawValue);
+                        if (isNaN(value)) return;
+                        condition = { operator: operator, value: value };
+                    }
                 }
 
                 connections.push({
