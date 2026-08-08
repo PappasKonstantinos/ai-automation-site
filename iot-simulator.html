@@ -1657,6 +1657,52 @@
                 </div>
             </div>
 
+            <!-- Analog sources (Temperature/Humidity/Analog Input/Thermostat):
+                 two independent, optional ON/OFF threshold+action blocks in one
+                 modal instead of one, so a full hysteresis pair (e.g. >30 -> ON,
+                 <25 -> OFF) can be wired in a single save. -->
+            <div id="dualThresholdGroup" style="display: none;">
+                <div class="form-group">
+                    <label id="onThresholdLabel" style="color: #10b981;">🟢 <span id="onThresholdLabelText">ON — when the value...</span></label>
+                    <div class="condition-row">
+                        <select id="onOperatorSelect" onchange="updateConnectionSaveButtonState()">
+                            <option value=">">&gt;</option>
+                            <option value="<">&lt;</option>
+                            <option value=">=">&gt;=</option>
+                            <option value="<=">&lt;=</option>
+                            <option value="==">==</option>
+                        </select>
+                        <input type="number" id="onValueInput" placeholder="0" oninput="updateConnectionSaveButtonState()">
+                    </div>
+                    <label id="onActionLabel" style="margin-top: 10px;">...then the target will...</label>
+                    <select id="onActionSelect" onchange="updateConnectionSaveButtonState()">
+                        <option value="">-- (skip) --</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label id="offThresholdLabel" style="color: #ef4444;">🔴 <span id="offThresholdLabelText">OFF — when the value...</span></label>
+                    <div class="condition-row">
+                        <select id="offOperatorSelect" onchange="updateConnectionSaveButtonState()">
+                            <option value=">">&gt;</option>
+                            <option value="<">&lt;</option>
+                            <option value=">=">&gt;=</option>
+                            <option value="<=">&lt;=</option>
+                            <option value="==">==</option>
+                        </select>
+                        <input type="number" id="offValueInput" placeholder="0" oninput="updateConnectionSaveButtonState()">
+                    </div>
+                    <label id="offActionLabel" style="margin-top: 10px;">...then the target will...</label>
+                    <select id="offActionSelect" onchange="updateConnectionSaveButtonState()">
+                        <option value="">-- (skip) --</option>
+                    </select>
+                </div>
+
+                <div class="status-message" id="dualThresholdHint" style="margin-bottom: 20px;">
+                    <span id="dualThresholdHintText">Both are optional — fill in one or both.</span>
+                </div>
+            </div>
+
             <div class="modal-actions">
                 <button class="btn btn-dark" onclick="closeConnectionModal()">
                     <span id="connectionCancelText">Cancel</span>
@@ -2183,6 +2229,19 @@
                 }
             }
             return null;
+        }
+
+        // Analog sources (Temperature/Humidity/Analog Input/Thermostat) expose
+        // a numeric event — this drives the dual ON/OFF threshold UI, same idea
+        // as getEventPairFor() driving the boolean paired UI. Only called when
+        // there's no recognized boolean pair, so it never competes with that
+        // branch. Thermostat's second event ("targetReached") isn't numeric and
+        // isn't wired to anything in the engine yet, so it's not reachable
+        // through this dropdown-free UI — matches its current "no autonomous
+        // behavior" status elsewhere in the app.
+        function getNumericEventFor(sourceType) {
+            if (!sourceType || !sourceType.events) return null;
+            return sourceType.events.find(ev => NUMERIC_EVENTS.includes(ev)) || null;
         }
 
         // ==================== COMPONENT DEFINITIONS ====================
@@ -3347,29 +3406,44 @@
 
             updateConnectionRoleAssignment();
             document.getElementById('conditionValue').value = '';
+            document.getElementById('onValueInput').value = '';
+            document.getElementById('offValueInput').value = '';
             refreshConnectionModalFields();
 
             document.getElementById('connectionModal').classList.add('active');
         }
 
-        // Decides between the single event+action UI and the paired
-        // (two-action) UI based on whether the current source component has
-        // a recognized boolean event pair, then (re)populates whichever
-        // group is shown.
+        // Decides between three UI modes based on the current source
+        // component: the paired (two-action) UI for a recognized boolean
+        // event pair, the dual ON/OFF threshold UI for a numeric event (and
+        // no boolean pair), or the plain single event+action UI otherwise —
+        // then (re)populates whichever group is shown.
         function refreshConnectionModalFields() {
             const singleGroup = document.getElementById('singleConnectionGroup');
             const pairedGroup = document.getElementById('pairedConnectionGroup');
+            const dualGroup = document.getElementById('dualThresholdGroup');
 
             const sourceType = pendingConnection ? pendingConnection.sourceType : null;
             const pair = sourceType ? getEventPairFor(sourceType) : null;
-            if (pendingConnection) pendingConnection.eventPair = pair;
+            const numericEvent = (!pair && sourceType) ? getNumericEventFor(sourceType) : null;
+            if (pendingConnection) {
+                pendingConnection.eventPair = pair;
+                pendingConnection.numericEvent = numericEvent;
+            }
 
             if (pair) {
                 singleGroup.style.display = 'none';
+                dualGroup.style.display = 'none';
                 pairedGroup.style.display = 'block';
                 populatePairedActionDropdowns();
+            } else if (numericEvent) {
+                singleGroup.style.display = 'none';
+                pairedGroup.style.display = 'none';
+                dualGroup.style.display = 'block';
+                populateDualThresholdFields();
             } else {
                 pairedGroup.style.display = 'none';
+                dualGroup.style.display = 'none';
                 singleGroup.style.display = 'block';
                 populateEventDropdown();
                 populateActionDropdown();
@@ -3377,6 +3451,45 @@
             }
 
             updateConnectionSaveButtonState();
+        }
+
+        // Fills the ON and OFF action dropdowns for the dual-threshold UI
+        // (same target actions in both — either can drive any action) and
+        // labels them with the target's name. The ON/OFF labels themselves
+        // stay static ("ON — when the value...") since the chosen operator is
+        // already visible in the adjacent dropdown.
+        function populateDualThresholdFields() {
+            const targetType = pendingConnection.targetType;
+            const targetInst = pendingConnection.targetInst;
+
+            [['onActionSelect'], ['offActionSelect']].forEach(([selectId]) => {
+                const select = document.getElementById(selectId);
+                select.innerHTML = '';
+
+                const skipOpt = document.createElement('option');
+                skipOpt.value = '';
+                skipOpt.textContent = currentLang === 'en' ? '-- (skip) --' : '-- (παράλειψη) --';
+                select.appendChild(skipOpt);
+
+                (targetType && targetType.actions || []).forEach(act => {
+                    const opt = document.createElement('option');
+                    opt.value = act;
+                    opt.textContent = humanizeIdentifier(act);
+                    select.appendChild(opt);
+                });
+            });
+
+            const tgtName = targetInst ? targetInst.name : '...';
+            const actionLabelText = currentLang === 'en'
+                ? `...then ${tgtName} will...`
+                : `...τότε το ${tgtName} θα...`;
+            document.getElementById('onActionLabel').textContent = actionLabelText;
+            document.getElementById('offActionLabel').textContent = actionLabelText;
+
+            document.getElementById('onThresholdLabelText').textContent = currentLang === 'en'
+                ? 'ON — when the value...' : 'Ενεργοποίηση (ON) όταν η τιμή...';
+            document.getElementById('offThresholdLabelText').textContent = currentLang === 'en'
+                ? 'OFF — when the value...' : 'Απενεργοποίηση (OFF) όταν η τιμή...';
         }
 
         function populatePairedActionDropdowns() {
@@ -3583,6 +3696,7 @@
             const bothChosen = !bothGroupVisible || !!document.querySelector('input[name="bothRole"]:checked');
 
             const pairedVisible = document.getElementById('pairedConnectionGroup').style.display !== 'none';
+            const dualVisible = document.getElementById('dualThresholdGroup').style.display !== 'none';
 
             let contentOk;
             if (pairedVisible) {
@@ -3590,6 +3704,20 @@
                 const a2 = document.getElementById('pairedAction2Select').value;
                 // At least one of the two (independent, optional) actions must be set.
                 contentOk = !!(a1 || a2);
+            } else if (dualVisible) {
+                const onVal = document.getElementById('onValueInput').value;
+                const onAction = document.getElementById('onActionSelect').value;
+                const offVal = document.getElementById('offValueInput').value;
+                const offAction = document.getElementById('offActionSelect').value;
+
+                // Each block only counts as "filled in" if it has BOTH a
+                // value and an action — a lone value with no action (or vice
+                // versa) is incomplete and doesn't enable Save on its own,
+                // same spirit as the paired UI's "at least one" rule but per
+                // complete block instead of per single field.
+                const onComplete = onVal !== '' && !isNaN(parseFloat(onVal)) && !!onAction;
+                const offComplete = offVal !== '' && !isNaN(parseFloat(offVal)) && !!offAction;
+                contentOk = onComplete || offComplete;
             } else {
                 const eventVal = document.getElementById('eventSelect').value;
                 const actionVal = document.getElementById('actionSelect').value;
@@ -3617,8 +3745,49 @@
             if (!pendingConnection || !pendingConnection.sourceInst || !pendingConnection.targetInst) return;
 
             const pairedVisible = document.getElementById('pairedConnectionGroup').style.display !== 'none';
+            const dualVisible = document.getElementById('dualThresholdGroup').style.display !== 'none';
 
-            if (pairedVisible) {
+            if (dualVisible) {
+                const numericEvent = pendingConnection.numericEvent;
+                const onValRaw = document.getElementById('onValueInput').value;
+                const onAction = document.getElementById('onActionSelect').value;
+                const offValRaw = document.getElementById('offValueInput').value;
+                const offAction = document.getElementById('offActionSelect').value;
+
+                // Each block is independent and optional — only create a
+                // connection for a block that has BOTH a valid numeric value
+                // and a chosen action. An incomplete block (only one of the
+                // two filled in) is silently skipped rather than blocking the
+                // whole save, as long as at least one block is complete (the
+                // Save button is disabled otherwise — see
+                // updateConnectionSaveButtonState()).
+                if (onValRaw !== '' && onAction) {
+                    const onValue = parseFloat(onValRaw);
+                    if (!isNaN(onValue)) {
+                        connections.push({
+                            id: 'conn-' + (++connectionCounter),
+                            source: pendingConnection.sourceInst.id,
+                            sourceEvent: numericEvent,
+                            target: pendingConnection.targetInst.id,
+                            targetAction: onAction,
+                            condition: { operator: document.getElementById('onOperatorSelect').value, value: onValue }
+                        });
+                    }
+                }
+                if (offValRaw !== '' && offAction) {
+                    const offValue = parseFloat(offValRaw);
+                    if (!isNaN(offValue)) {
+                        connections.push({
+                            id: 'conn-' + (++connectionCounter),
+                            source: pendingConnection.sourceInst.id,
+                            sourceEvent: numericEvent,
+                            target: pendingConnection.targetInst.id,
+                            targetAction: offAction,
+                            condition: { operator: document.getElementById('offOperatorSelect').value, value: offValue }
+                        });
+                    }
+                }
+            } else if (pairedVisible) {
                 const pair = pendingConnection.eventPair;
                 const a1 = document.getElementById('pairedAction1Select').value;
                 const a2 = document.getElementById('pairedAction2Select').value;
