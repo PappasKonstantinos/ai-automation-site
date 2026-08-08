@@ -1929,6 +1929,22 @@
             ['motionDetected', 'motionCleared']
         ];
 
+        // Legacy event-name aliases: an old saved connection may reference an
+        // event name a component type no longer exposes (e.g. Button's
+        // original single 'press' event, before it became the pressed/
+        // released pair). This maps such a name to its modern equivalent
+        // ONLY for display/edit/pairing purposes (recognizing it as "the ON
+        // half" in the connections list and the edit modal). fireEvent()
+        // itself still matches the stored event name literally — it never
+        // looks at this map — so an old 'press' connection keeps firing
+        // exactly as it always did, and editing its action leaves its
+        // sourceEvent as 'press' rather than silently rewriting it.
+        const LEGACY_EVENT_ALIASES = { press: 'pressed' };
+
+        function canonicalEventName(eventName) {
+            return LEGACY_EVENT_ALIASES[eventName] || eventName;
+        }
+
         // ==================== SIMULATION ENGINE ====================
         // Runtime state for the live simulation engine, keyed by placed-component
         // instance id. Separate from `comp.value` (which the old random-tick
@@ -1939,6 +1955,15 @@
         // instead of the old random-value-per-tick interval.
         const TRIGGER_COMPONENT_IDS = ['button', 'switch', 'motion-sensor', 'digital-input', 'proximity-sensor', 'push-button'];
         const TARGET_COMPONENT_IDS = ['lamp', 'valve', 'motor', 'smart-plug', 'door-lock', 'alarm', 'digital-output', 'analog-output', 'contactor', 'display'];
+
+        // Momentary press/release components: fire 'pressed' on mousedown/
+        // touchstart and 'released' on mouseup/touchend (see the listeners in
+        // renderPlacedComponent()), instead of the plain single-click firing
+        // every other TRIGGER_COMPONENT_IDS entry uses. Both are still listed
+        // in TRIGGER_COMPONENT_IDS too (for COVERED_COMPONENT_IDS / random-tick
+        // exclusion), but handleTriggerFire() is a no-op for both since their
+        // real firing happens via the dedicated listeners below.
+        const MOMENTARY_COMPONENT_IDS = ['button', 'push-button'];
 
         // Trigger-type components with a persistent on/off nature: clicking them
         // during simulation toggles their OWN visual state (same .active + label
@@ -2242,16 +2267,16 @@
         }
 
         // Click-to-fire behaviour for momentary trigger components while the
-        // simulation is running. Push Button (industrial) is handled via its
-        // own mousedown/mouseup listeners instead, so it's a no-op here.
+        // simulation is running. Button and Push Button (industrial) are both
+        // now handled via their own mousedown/mouseup (and touchstart/touchend)
+        // listeners instead — see MOMENTARY_COMPONENT_IDS below — so this is a
+        // no-op for both. Button used to fire a single 'press' event here on
+        // plain click; that's superseded by the pressed/released pair, kept
+        // only as a legacy alias fired alongside 'pressed' (see the listeners).
         function handleTriggerFire(componentId, typeId) {
-            if (typeId === 'push-button') return;
+            if (typeId === 'push-button' || typeId === 'button') return;
 
             flashComponent(componentId);
-
-            if (typeId === 'button') {
-                fireEvent(componentId, 'press');
-            }
         }
 
         // Click-to-toggle behaviour for on/off-natured components while the
@@ -2347,7 +2372,7 @@
                 { id: 'display', icon: '📟', name: 'Display', desc: 'Shows values from connected sources', type: 'output', unit: '', role: 'target', category: 'both', events: [], actions: ['setValue'] },
 
                 // ---- Smart Home ----
-                { id: 'button', icon: '🔘', name: 'Button', desc: 'Momentary press trigger', type: 'sensor', unit: null, role: 'source', category: 'smart-home', events: ['press'], actions: [] },
+                { id: 'button', icon: '🔘', name: 'Button', desc: 'Momentary press trigger', type: 'sensor', unit: null, role: 'source', category: 'smart-home', events: ['pressed', 'released'], actions: [] },
                 { id: 'switch', icon: '🎚️', name: 'Switch', desc: 'Toggle on/off state', type: 'sensor', unit: null, role: 'source', category: 'smart-home', events: ['turnedOn', 'turnedOff'], actions: ['setState'] },
                 { id: 'timer', icon: '⏱️', name: 'Timer', desc: 'Countdown / interval timer', type: 'controller', unit: 's', role: 'both', category: 'smart-home', events: ['tick', 'elapsed'], actions: ['start', 'stop', 'reset'] },
                 { id: 'lamp', icon: '💡', name: 'Lamp', desc: 'Smart light bulb', type: 'actuator', unit: '%', role: 'target', category: 'smart-home', events: ['stateChanged'], actions: ['turnOn', 'turnOff', 'setBrightness'] },
@@ -2377,7 +2402,7 @@
                 { id: 'display', icon: '📟', name: 'Οθόνη', desc: 'Εμφανίζει τιμές από συνδεδεμένες πηγές', type: 'output', unit: '', role: 'target', category: 'both', events: [], actions: ['setValue'] },
 
                 // ---- Smart Home ----
-                { id: 'button', icon: '🔘', name: 'Κουμπί', desc: 'Στιγμιαίο πάτημα', type: 'sensor', unit: null, role: 'source', category: 'smart-home', events: ['press'], actions: [] },
+                { id: 'button', icon: '🔘', name: 'Κουμπί', desc: 'Στιγμιαίο πάτημα', type: 'sensor', unit: null, role: 'source', category: 'smart-home', events: ['pressed', 'released'], actions: [] },
                 { id: 'switch', icon: '🎚️', name: 'Διακόπτης', desc: 'Εναλλαγή ενεργό/ανενεργό', type: 'sensor', unit: null, role: 'source', category: 'smart-home', events: ['turnedOn', 'turnedOff'], actions: ['setState'] },
                 { id: 'timer', icon: '⏱️', name: 'Χρονοδιακόπτης', desc: 'Χρονόμετρο μέτρησης', type: 'controller', unit: 's', role: 'both', category: 'smart-home', events: ['tick', 'elapsed'], actions: ['start', 'stop', 'reset'] },
                 { id: 'lamp', icon: '💡', name: 'Λάμπα', desc: 'Έξυπνος λαμπτήρας', type: 'actuator', unit: '%', role: 'target', category: 'smart-home', events: ['stateChanged'], actions: ['turnOn', 'turnOff', 'setBrightness'] },
@@ -3161,12 +3186,21 @@
                 });
             }
 
-            if (component.componentId === 'push-button') {
+            // Momentary press/release components: Push Button (industrial) and
+            // Button (smart-home) share this exact mechanism — mousedown/
+            // touchstart fires 'pressed', mouseup/touchend fires 'released' —
+            // instead of the plain single-click handling every other trigger
+            // component uses (handleTriggerFire() is a no-op for both, see
+            // above). Button additionally fires the legacy 'press' event
+            // alongside 'pressed' so any connection saved before this change
+            // (back when Button only had a single 'press' event) keeps firing.
+            if (MOMENTARY_COMPONENT_IDS.includes(component.componentId)) {
                 div.addEventListener('mousedown', function(e) {
                     if (!simulationRunning) return;
                     if (e.target.classList.contains('component-remove')) return;
                     flashComponent(component.id);
                     fireEvent(component.id, 'pressed');
+                    if (component.componentId === 'button') fireEvent(component.id, 'press');
                 });
                 div.addEventListener('mouseup', function(e) {
                     if (!simulationRunning) return;
@@ -3177,6 +3211,7 @@
                     if (e.target.classList.contains('component-remove')) return;
                     flashComponent(component.id);
                     fireEvent(component.id, 'pressed');
+                    if (component.componentId === 'button') fireEvent(component.id, 'press');
                 }, { passive: true });
                 div.addEventListener('touchend', function(e) {
                     if (!simulationRunning) return;
@@ -3983,12 +4018,17 @@
             const eventLabel = humanizeIdentifier(conn.sourceEvent);
             const actionLabel = humanizeIdentifier(conn.targetAction);
             const pair = sourceType ? getEventPairFor(sourceType) : null;
+            const canonicalEvent = canonicalEventName(conn.sourceEvent);
 
             // Boolean event-pair source (e.g. Switch's turnedOn/turnedOff):
             // the pair's position is authoritative, so the ON/OFF prefix is
-            // always shown and always correct.
-            if (pair && (conn.sourceEvent === pair[0] || conn.sourceEvent === pair[1])) {
-                const polarity = conn.sourceEvent === pair[0] ? 'ON' : 'OFF';
+            // always shown and always correct. Compared via canonicalEvent so
+            // a legacy alias (e.g. Button's old 'press') is still recognized
+            // as the pair's ON half — the displayed label still shows the
+            // original stored event name, though (humanizeIdentifier(conn.
+            // sourceEvent), not the canonical one).
+            if (pair && (canonicalEvent === pair[0] || canonicalEvent === pair[1])) {
+                const polarity = canonicalEvent === pair[0] ? 'ON' : 'OFF';
                 return `${polarity}: ${eventLabel} → ${actionLabel}`;
             }
 
@@ -4100,8 +4140,11 @@
 
             let editingIds = [conn.id];
             if (pair) {
-                const otherEvent = conn.sourceEvent === pair[0] ? pair[1] : pair[0];
-                const sibling = connections.find(c => c.id !== conn.id && c.source === conn.source && c.target === conn.target && c.sourceEvent === otherEvent);
+                // Compared via canonicalEventName() so a legacy alias (e.g.
+                // Button's old 'press') is still recognized as this pair's ON
+                // half when looking for its OFF sibling.
+                const otherEvent = canonicalEventName(conn.sourceEvent) === pair[0] ? pair[1] : pair[0];
+                const sibling = connections.find(c => c.id !== conn.id && c.source === conn.source && c.target === conn.target && canonicalEventName(c.sourceEvent) === otherEvent);
                 if (sibling) editingIds.push(sibling.id);
             } else if (numericEvent) {
                 connections.forEach(c => {
@@ -4145,8 +4188,11 @@
 
             if (pairedVisible) {
                 const pair = pendingConnection.eventPair;
-                const c0 = editConns.find(c => c.sourceEvent === pair[0]);
-                const c1 = editConns.find(c => c.sourceEvent === pair[1]);
+                // canonicalEventName() so a legacy-aliased connection (e.g.
+                // Button's old 'press') still lands in the right slot instead
+                // of appearing blank.
+                const c0 = editConns.find(c => canonicalEventName(c.sourceEvent) === pair[0]);
+                const c1 = editConns.find(c => canonicalEventName(c.sourceEvent) === pair[1]);
                 pendingConnection.pairedEditIds = { 0: c0 ? c0.id : null, 1: c1 ? c1.id : null };
                 document.getElementById('pairedAction1Select').value = c0 ? c0.targetAction : '';
                 document.getElementById('pairedAction2Select').value = c1 ? c1.targetAction : '';
