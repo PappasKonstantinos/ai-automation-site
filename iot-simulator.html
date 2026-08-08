@@ -602,6 +602,38 @@
             accent-color: #06b6d4;
         }
 
+        .sim-slider-wrap input[type="range"]:disabled {
+            cursor: not-allowed;
+            opacity: 0.35;
+        }
+
+        .sensor-mode-toggle {
+            display: block;
+            width: 100%;
+            margin-bottom: 6px;
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid rgba(148, 163, 184, 0.3);
+            border-radius: 6px;
+            color: #94a3b8;
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 0.3px;
+            padding: 3px 6px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .sensor-mode-toggle:hover {
+            border-color: #06b6d4;
+            color: #e2e8f0;
+        }
+
+        .sensor-mode-toggle.auto-active {
+            background: rgba(245, 158, 11, 0.15);
+            border-color: rgba(245, 158, 11, 0.5);
+            color: #f59e0b;
+        }
+
         @keyframes pulse {
             0%, 100% { box-shadow: 0 0 30px rgba(16, 185, 129, 0.6); }
             50% { box-shadow: 0 0 40px rgba(16, 185, 129, 0.8); }
@@ -1951,6 +1983,16 @@
         // loop below still owns for the components not yet covered here).
         let componentRuntimeState = {};
 
+        // Per-sensor auto-mode intervals, keyed by placed-component instance
+        // id. Presence of a key here IS the "this sensor is in Auto mode"
+        // flag — each analog sensor has its own independent entry (or none,
+        // meaning Manual), so toggling one never affects any other, even two
+        // instances of the same sensor type. Cleared entirely on simulation
+        // stop (stopEngineSimulation()) and per-id on component removal
+        // (removeComponent()), so a stopped/deleted sensor never leaves a
+        // dangling setInterval behind.
+        let sensorAutoIntervals = {};
+
         // Component ids whose live behaviour is now driven by the engine below
         // instead of the old random-value-per-tick interval.
         const TRIGGER_COMPONENT_IDS = ['button', 'switch', 'motion-sensor', 'digital-input', 'proximity-sensor', 'push-button'];
@@ -2071,6 +2113,97 @@
             const state = componentRuntimeState[componentInstanceId] || (componentRuntimeState[componentInstanceId] = {});
             state.on = anyPass;
             updateComponentVisual(componentInstanceId);
+        }
+
+        // ---- Per-sensor Manual/Auto mode (see sensorAutoIntervals above) ----
+
+        // Updates the toggle button's label/style and the slider's disabled
+        // state for one sensor element to match the given mode. Shared by
+        // toggleSensorAutoMode() and stopEngineSimulation()'s reset-to-Manual
+        // pass, so the two never drift out of sync with each other.
+        function setSensorModeUI(el, isAuto) {
+            if (!el) return;
+            const slider = el.querySelector('.sim-slider');
+            const toggleBtn = el.querySelector('.sensor-mode-toggle');
+            if (slider) slider.disabled = isAuto;
+            if (toggleBtn) {
+                toggleBtn.classList.toggle('auto-active', isAuto);
+                toggleBtn.textContent = isAuto
+                    ? (currentLang === 'en' ? '🎲 Auto' : '🎲 Αυτόματο')
+                    : (currentLang === 'en' ? '🎚️ Manual' : '🎚️ Χειροκίνητο');
+            }
+        }
+
+        // Produces one random reading within the sensor's own slider range
+        // (same min/max/step it would offer manually), moves the slider to
+        // match, and pushes it through the exact same fireEvent()/
+        // updateSensorConditionGlow() pair the manual slider's own "input"
+        // listener uses — so a connection (including a dual-threshold
+        // hysteresis pair) reacts identically whether the value came from a
+        // drag or from Auto mode.
+        function generateRandomSensorValue(componentId, sliderCfg) {
+            const el = document.getElementById(componentId);
+            if (!el) return;
+            const slider = el.querySelector('.sim-slider');
+            if (!slider) return;
+
+            const range = sliderCfg.max - sliderCfg.min;
+            let raw = sliderCfg.min + Math.random() * range;
+            if (sliderCfg.step) {
+                raw = Math.round(raw / sliderCfg.step) * sliderCfg.step;
+            }
+            raw = Math.min(sliderCfg.max, Math.max(sliderCfg.min, raw));
+            // Round off floating-point noise (e.g. 23.499999999999996) from
+            // the step-snapping above — two decimals is plenty for every
+            // current SENSOR_SLIDER_CONFIG step (0.5 or 1).
+            const val = Math.round(raw * 100) / 100;
+
+            slider.value = val;
+
+            const compInst = getComponentInstanceById(componentId);
+            const valueDiv = el.querySelector('.placed-value');
+            if (valueDiv) valueDiv.textContent = val + (compInst ? compInst.unit : '');
+
+            fireEvent(componentId, sliderCfg.event, val);
+            updateSensorConditionGlow(componentId, sliderCfg.event, val);
+        }
+
+        // Toggles one sensor instance between Manual (user drags the slider)
+        // and Auto (a per-component interval drives it with random values
+        // until toggled back). Entirely independent per component instance —
+        // driven off sensorAutoIntervals[componentId] rather than any shared/
+        // global flag, so two sensors of the same type never affect each
+        // other. Only meaningful while the simulation is running (the
+        // toggle button itself is only visible then, same as the slider).
+        function toggleSensorAutoMode(componentId) {
+            if (!simulationRunning) return;
+
+            const compInst = getComponentInstanceById(componentId);
+            const sliderCfg = compInst ? SENSOR_SLIDER_CONFIG[compInst.componentId] : null;
+            if (!sliderCfg) return;
+
+            const el = document.getElementById(componentId);
+            if (!el) return;
+
+            if (sensorAutoIntervals[componentId]) {
+                // Currently Auto -> back to Manual. Just stop the interval and
+                // re-enable the slider; it's already sitting at the last auto
+                // value (generateRandomSensorValue() moved it there), so the
+                // user picks up exactly where Auto left off.
+                clearInterval(sensorAutoIntervals[componentId]);
+                delete sensorAutoIntervals[componentId];
+                setSensorModeUI(el, false);
+            } else {
+                // Currently Manual -> switch to Auto. Same 1.5s cadence as the
+                // old legacy random-tick loop. Fires once immediately too, so
+                // switching to Auto doesn't sit at the stale manual value for
+                // a full interval before the first change is visible.
+                setSensorModeUI(el, true);
+                generateRandomSensorValue(componentId, sliderCfg);
+                sensorAutoIntervals[componentId] = setInterval(function() {
+                    generateRandomSensorValue(componentId, sliderCfg);
+                }, 1500);
+            }
         }
 
         // Updates a simple runtime on/off state for the target component and
@@ -2320,12 +2453,28 @@
         // Hides sliders and restores each covered component's normal
         // (non-simulation) display when the run stops.
         function stopEngineSimulation() {
+            // Stop every active per-sensor Auto-mode interval — otherwise
+            // they'd keep firing (and leaking) after the simulation itself
+            // has stopped, since setInterval doesn't know or care that
+            // simulationRunning just flipped to false.
+            Object.keys(sensorAutoIntervals).forEach(function(id) {
+                clearInterval(sensorAutoIntervals[id]);
+            });
+            sensorAutoIntervals = {};
+
             placedComponents.forEach(function(comp) {
                 const el = document.getElementById(comp.id);
                 if (!el) return;
                 el.classList.remove('active', 'pressed');
                 const sliderWrap = el.querySelector('.sim-slider-wrap');
                 if (sliderWrap) sliderWrap.style.display = 'none';
+
+                // Reset every analog sensor's mode toggle back to Manual, so
+                // the next simulation run always starts from the same
+                // default state regardless of how this one ended.
+                if (SENSOR_SLIDER_CONFIG[comp.componentId]) {
+                    setSensorModeUI(el, false);
+                }
 
                 if (TARGET_COMPONENT_IDS.includes(comp.componentId) || SELF_TOGGLE_COMPONENT_IDS.includes(comp.componentId)) {
                     const valueDiv = el.querySelector('.placed-value');
@@ -3151,6 +3300,7 @@
             const sliderCfg = SENSOR_SLIDER_CONFIG[component.componentId];
             const sliderHtml = sliderCfg ?
                 `<div class="sim-slider-wrap" style="display:none;">
+                    <button type="button" class="sensor-mode-toggle">${currentLang === 'en' ? '🎚️ Manual' : '🎚️ Χειροκίνητο'}</button>
                     <input type="range" class="sim-slider" min="${sliderCfg.min}" max="${sliderCfg.max}" step="${sliderCfg.step}" value="${(sliderCfg.min + sliderCfg.max) / 2}">
                 </div>` : '';
 
@@ -3183,6 +3333,15 @@
                     if (valueDiv) valueDiv.textContent = val + component.unit;
                     fireEvent(component.id, sliderCfg.event, val);
                     updateSensorConditionGlow(component.id, sliderCfg.event, val);
+                });
+
+                // Manual/Auto mode toggle — see toggleSensorAutoMode().
+                const modeToggle = div.querySelector('.sensor-mode-toggle');
+                modeToggle.addEventListener('mousedown', function(e) { e.stopPropagation(); });
+                modeToggle.addEventListener('touchstart', function(e) { e.stopPropagation(); }, { passive: true });
+                modeToggle.addEventListener('click', function(e) {
+                    e.stopPropagation();
+                    toggleSensorAutoMode(component.id);
                 });
             }
 
@@ -3337,6 +3496,16 @@
             selectedComponentIds = selectedComponentIds.filter(cid => cid !== id);
             connections = connections.filter(conn => conn.source !== id && conn.target !== id);
             delete componentRuntimeState[id];
+
+            // If this was an analog sensor left running in Auto mode, its
+            // interval would otherwise keep firing forever on a component
+            // that no longer exists (generateRandomSensorValue() would just
+            // silently no-op each tick since getElementById() returns null —
+            // harmless, but a real leaked interval all the same).
+            if (sensorAutoIntervals[id]) {
+                clearInterval(sensorAutoIntervals[id]);
+                delete sensorAutoIntervals[id];
+            }
 
             updateStats();
             updateConnectButtonState();
