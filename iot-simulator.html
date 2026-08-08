@@ -679,6 +679,85 @@
             text-shadow: 0 0 10px rgba(6, 182, 212, 0.5);
         }
 
+        /* Connections list (Statistics panel) */
+        .connections-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            max-height: 260px;
+            overflow-y: auto;
+            margin-bottom: 10px;
+            padding-right: 4px;
+        }
+
+        .connection-item {
+            background: rgba(30, 41, 59, 0.6);
+            border: 1px solid rgba(6, 182, 212, 0.3);
+            border-radius: 8px;
+            padding: 8px 10px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .connection-item-text {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .connection-names {
+            font-size: 12px;
+            font-weight: 600;
+            color: #e2e8f0;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .connection-logic {
+            font-size: 11px;
+            color: #94a3b8;
+            margin-top: 2px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .connection-item-actions {
+            display: flex;
+            gap: 4px;
+            flex-shrink: 0;
+        }
+
+        .connection-icon-btn {
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid rgba(148, 163, 184, 0.3);
+            border-radius: 6px;
+            width: 26px;
+            height: 26px;
+            font-size: 12px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+            padding: 0;
+        }
+
+        .connection-icon-btn:hover {
+            border-color: #06b6d4;
+            background: rgba(6, 182, 212, 0.15);
+        }
+
+        .connections-empty {
+            font-size: 12px;
+            color: #64748b;
+            text-align: center;
+            padding: 14px 0;
+            font-style: italic;
+        }
+
         /* Scenarios */
         .scenarios {
             display: flex;
@@ -1436,7 +1515,16 @@
                 <div class="stat-value" id="dataSecCount">0</div>
             </div>
 
-            <div class="panel-header" style="margin-top: 30px;">
+            <div class="panel-header" style="margin-top: 20px;">
+                <span class="panel-icon">🔗</span>
+                <h2 class="panel-title" id="connectionsListTitle">Connections</h2>
+            </div>
+
+            <div class="connections-list" id="connectionsList">
+                <!-- populated by renderConnectionsList() -->
+            </div>
+
+            <div class="panel-header" style="margin-top: 10px;">
                 <span class="panel-icon">🎯</span>
                 <h2 class="panel-title" id="scenariosTitle">Scenarios</h2>
             </div>
@@ -2357,6 +2445,7 @@
                 componentsLabel: 'COMPONENTS',
                 connectionsLabel: 'CONNECTIONS',
                 dataSecLabel: 'DATA/SEC',
+                connectionsListTitle: 'Connections',
                 scenariosTitle: 'Scenarios',
                 scenario1Name: 'Warehouse Monitor',
                 scenario1Desc: 'PLC + Sensors + Gateway',
@@ -2431,6 +2520,7 @@
                 componentsLabel: 'ΕΞΑΡΤΗΜΑΤΑ',
                 connectionsLabel: 'ΣΥΝΔΕΣΕΙΣ',
                 dataSecLabel: 'ΔΕΔΟΜΕΝΑ/ΔΕΥ',
+                connectionsListTitle: 'Συνδέσεις',
                 scenariosTitle: 'Σενάρια',
                 scenario1Name: 'Παρακολούθηση Αποθήκης',
                 scenario1Desc: 'PLC + Αισθητήρες + Πύλη',
@@ -2683,6 +2773,7 @@
             document.getElementById('componentsLabel').textContent = t.componentsLabel;
             document.getElementById('connectionsLabel').textContent = t.connectionsLabel;
             document.getElementById('dataSecLabel').textContent = t.dataSecLabel;
+            if (document.getElementById('connectionsListTitle')) document.getElementById('connectionsListTitle').textContent = t.connectionsListTitle;
             document.getElementById('scenariosTitle').textContent = t.scenariosTitle;
             document.getElementById('scenario1Name').textContent = t.scenario1Name;
             document.getElementById('scenario1Desc').textContent = t.scenario1Desc;
@@ -2737,8 +2828,12 @@
                 const roleText = currentUser.is_admin ? t.adminRole : t.userRole;
                 document.getElementById('userRole').textContent = roleText;
             }
-            
+
             updateStatusMessage();
+            // Connections list text (empty-state message, per-row logic
+            // labels) is language-dependent, so re-render it on every
+            // language switch too, not just on data changes.
+            renderConnectionsList();
         }
 
         // ==================== COMPONENTS RENDERING ====================
@@ -3747,6 +3842,18 @@
             const pairedVisible = document.getElementById('pairedConnectionGroup').style.display !== 'none';
             const dualVisible = document.getElementById('dualThresholdGroup').style.display !== 'none';
 
+            // Editing an existing connection (opened via the ✏️ button in the
+            // Statistics panel's connections list) updates the connection(s)
+            // in place instead of pushing new ones — separate branch so the
+            // create-flow below stays untouched.
+            if (pendingConnection.isEditing) {
+                saveConnectionEdits(dualVisible, pairedVisible);
+                updateStats();
+                closeConnectionModal();
+                clearSelection();
+                return;
+            }
+
             if (dualVisible) {
                 const numericEvent = pendingConnection.numericEvent;
                 const onValRaw = document.getElementById('onValueInput').value;
@@ -3849,6 +3956,347 @@
             clearSelection();
         }
 
+        // ==================== CONNECTIONS LIST (view/edit/delete) ====================
+        // Rough polarity hint for numeric-threshold connections' readable
+        // logic line (e.g. "ON: value > 30 → Turn On"). There's no stored
+        // flag distinguishing an "ON block" from an "OFF block" origin for
+        // these — this is a best-effort label derived from the target
+        // action's own name, shown only when it's unambiguous. Actions with
+        // no on/off-style meaning (setPosition, setSpeed, setValue,
+        // setOutput, setState, setTarget, publish, reset...) simply get no
+        // prefix rather than a guessed one.
+        const ACTION_POLARITY = {
+            turnOn: 'ON', turnOff: 'OFF',
+            open: 'ON', close: 'OFF',
+            lock: 'ON', unlock: 'OFF',
+            trigger: 'ON', clear: 'OFF',
+            engage: 'ON', disengage: 'OFF',
+            setHigh: 'ON', setLow: 'OFF',
+            start: 'ON', stop: 'OFF'
+        };
+
+        // Builds the human-readable "logic" line shown under each connection
+        // row. sourceInst is passed in (rather than re-derived) since the
+        // caller already looked it up to render the source name.
+        function describeConnectionLogic(conn, sourceInst) {
+            const sourceType = getComponentTypeData(sourceInst);
+            const eventLabel = humanizeIdentifier(conn.sourceEvent);
+            const actionLabel = humanizeIdentifier(conn.targetAction);
+            const pair = sourceType ? getEventPairFor(sourceType) : null;
+
+            // Boolean event-pair source (e.g. Switch's turnedOn/turnedOff):
+            // the pair's position is authoritative, so the ON/OFF prefix is
+            // always shown and always correct.
+            if (pair && (conn.sourceEvent === pair[0] || conn.sourceEvent === pair[1])) {
+                const polarity = conn.sourceEvent === pair[0] ? 'ON' : 'OFF';
+                return `${polarity}: ${eventLabel} → ${actionLabel}`;
+            }
+
+            // Numeric source with a threshold condition.
+            if (conn.condition) {
+                const polarity = ACTION_POLARITY[conn.targetAction];
+                const prefix = polarity ? `${polarity}: ` : '';
+                const valueWord = currentLang === 'en' ? 'value' : 'τιμή';
+                return `${prefix}${valueWord} ${conn.condition.operator} ${conn.condition.value} → ${actionLabel}`;
+            }
+
+            // No condition at all (unconditional forward, e.g. a sensor
+            // wired straight into a Display).
+            return currentLang === 'en'
+                ? `when ${eventLabel} → ${actionLabel}`
+                : `όταν ${eventLabel} → ${actionLabel}`;
+        }
+
+        // Re-renders the Statistics panel's connections list from scratch.
+        // Called from updateStats() (covers every create/delete/load/clear
+        // path, since they all already call updateStats()) and from
+        // applyTranslations() (covers language switches, since row text is
+        // language-dependent).
+        function renderConnectionsList() {
+            const container = document.getElementById('connectionsList');
+            if (!container) return;
+            container.innerHTML = '';
+
+            if (connections.length === 0) {
+                const empty = document.createElement('div');
+                empty.className = 'connections-empty';
+                empty.textContent = currentLang === 'en' ? 'No connections yet' : 'Καμία σύνδεση ακόμα';
+                container.appendChild(empty);
+                return;
+            }
+
+            connections.forEach(conn => {
+                const sourceInst = getComponentInstanceById(conn.source);
+                const targetInst = getComponentInstanceById(conn.target);
+                // Defensive: skip a connection that references a component
+                // that's no longer on the canvas rather than throwing —
+                // shouldn't normally happen since removeComponent() already
+                // prunes connections referencing a deleted component.
+                if (!sourceInst || !targetInst) return;
+
+                const item = document.createElement('div');
+                item.className = 'connection-item';
+
+                const textCol = document.createElement('div');
+                textCol.className = 'connection-item-text';
+
+                const namesRow = document.createElement('div');
+                namesRow.className = 'connection-names';
+                namesRow.textContent = `${sourceInst.name} → ${targetInst.name}`;
+
+                const logicRow = document.createElement('div');
+                logicRow.className = 'connection-logic';
+                logicRow.textContent = describeConnectionLogic(conn, sourceInst);
+
+                textCol.appendChild(namesRow);
+                textCol.appendChild(logicRow);
+
+                const actionsRow = document.createElement('div');
+                actionsRow.className = 'connection-item-actions';
+
+                const editBtn = document.createElement('button');
+                editBtn.className = 'connection-icon-btn';
+                editBtn.type = 'button';
+                editBtn.title = currentLang === 'en' ? 'Edit' : 'Επεξεργασία';
+                editBtn.textContent = '✏️';
+                editBtn.onclick = () => editConnection(conn.id);
+
+                const delBtn = document.createElement('button');
+                delBtn.className = 'connection-icon-btn';
+                delBtn.type = 'button';
+                delBtn.title = currentLang === 'en' ? 'Delete' : 'Διαγραφή';
+                delBtn.textContent = '🗑️';
+                delBtn.onclick = () => deleteConnection(conn.id);
+
+                actionsRow.appendChild(editBtn);
+                actionsRow.appendChild(delBtn);
+
+                item.appendChild(textCol);
+                item.appendChild(actionsRow);
+                container.appendChild(item);
+            });
+        }
+
+        // Opens the existing connection modal pre-filled with the values of
+        // an already-saved connection, in whichever of the three UI modes
+        // (single / paired / dual-threshold) its source type uses — same
+        // mode-selection logic as creating a fresh connection. If a "sibling"
+        // connection exists (the other half of a paired or dual-threshold
+        // wiring between the same two components), it's located and shown
+        // pre-filled alongside, so editing is consistent with how the pair
+        // was originally created rather than exposing only half of it.
+        function editConnection(connId) {
+            const conn = connections.find(c => c.id === connId);
+            if (!conn) return;
+
+            const sourceInst = getComponentInstanceById(conn.source);
+            const targetInst = getComponentInstanceById(conn.target);
+            const sourceType = getComponentTypeData(sourceInst);
+            const targetType = getComponentTypeData(targetInst);
+            if (!sourceInst || !targetInst || !sourceType || !targetType) return;
+
+            const pair = getEventPairFor(sourceType);
+            const numericEvent = (!pair && sourceType) ? getNumericEventFor(sourceType) : null;
+
+            let editingIds = [conn.id];
+            if (pair) {
+                const otherEvent = conn.sourceEvent === pair[0] ? pair[1] : pair[0];
+                const sibling = connections.find(c => c.id !== conn.id && c.source === conn.source && c.target === conn.target && c.sourceEvent === otherEvent);
+                if (sibling) editingIds.push(sibling.id);
+            } else if (numericEvent) {
+                connections.forEach(c => {
+                    if (c.id !== conn.id && c.source === conn.source && c.target === conn.target && c.sourceEvent === numericEvent) {
+                        editingIds.push(c.id);
+                    }
+                });
+            }
+
+            pendingConnection = {
+                aId: sourceInst.id, bId: targetInst.id, aInst: sourceInst, bInst: targetInst,
+                aType: sourceType, bType: targetType, bothIsA: sourceType.role === 'both',
+                sourceInst, sourceType, targetInst, targetType,
+                eventPair: pair, numericEvent,
+                isEditing: true, editingConnectionIds: editingIds
+            };
+
+            document.getElementById('connectionModalTitle').textContent =
+                (currentLang === 'en' ? 'Edit Connection: ' : 'Επεξεργασία Σύνδεσης: ') + sourceInst.name + ' → ' + targetInst.name;
+
+            // Edit mode always knows source/target definitively from the
+            // connection being edited, so the both-role picker (only
+            // relevant when creating a fresh connection between two
+            // "both"-role components) is skipped entirely.
+            document.getElementById('bothRoleGroup').style.display = 'none';
+
+            document.getElementById('conditionValue').value = '';
+            document.getElementById('onValueInput').value = '';
+            document.getElementById('offValueInput').value = '';
+
+            refreshConnectionModalFields();
+            prefillConnectionModalForEdit(conn, editingIds);
+
+            document.getElementById('connectionModal').classList.add('active');
+        }
+
+        function prefillConnectionModalForEdit(conn, editingIds) {
+            const pairedVisible = document.getElementById('pairedConnectionGroup').style.display !== 'none';
+            const dualVisible = document.getElementById('dualThresholdGroup').style.display !== 'none';
+            const editConns = editingIds.map(id => connections.find(c => c.id === id)).filter(Boolean);
+
+            if (pairedVisible) {
+                const pair = pendingConnection.eventPair;
+                const c0 = editConns.find(c => c.sourceEvent === pair[0]);
+                const c1 = editConns.find(c => c.sourceEvent === pair[1]);
+                pendingConnection.pairedEditIds = { 0: c0 ? c0.id : null, 1: c1 ? c1.id : null };
+                document.getElementById('pairedAction1Select').value = c0 ? c0.targetAction : '';
+                document.getElementById('pairedAction2Select').value = c1 ? c1.targetAction : '';
+            } else if (dualVisible) {
+                // No stored flag says which block a connection came from —
+                // the one actually clicked to open Edit is shown in the ON
+                // block, any sibling threshold in OFF. Purely a display
+                // arrangement; it doesn't change any stored data.
+                const onConn = editConns.find(c => c.id === conn.id);
+                const offConn = editConns.find(c => c.id !== conn.id);
+                pendingConnection.dualEditIds = { on: onConn ? onConn.id : null, off: offConn ? offConn.id : null };
+                if (onConn) {
+                    document.getElementById('onOperatorSelect').value = onConn.condition.operator;
+                    document.getElementById('onValueInput').value = onConn.condition.value;
+                    document.getElementById('onActionSelect').value = onConn.targetAction;
+                }
+                if (offConn) {
+                    document.getElementById('offOperatorSelect').value = offConn.condition.operator;
+                    document.getElementById('offValueInput').value = offConn.condition.value;
+                    document.getElementById('offActionSelect').value = offConn.targetAction;
+                }
+            } else {
+                pendingConnection.editSingleId = conn.id;
+                document.getElementById('eventSelect').value = conn.sourceEvent;
+                if (conn.condition) {
+                    document.getElementById('conditionOperator').value = conn.condition.operator;
+                    document.getElementById('conditionValue').value = conn.condition.value;
+                }
+                // Re-evaluates condition-field visibility for this event and
+                // refreshes its label — reads the operator set above.
+                onEventChange();
+                document.getElementById('actionSelect').value = conn.targetAction;
+            }
+
+            updateConnectionSaveButtonState();
+        }
+
+        // Applies one dual-threshold block (ON or OFF) during an edit-save:
+        // updates the existing connection by id if the block is still
+        // complete, creates a new one if the block was empty before but is
+        // now filled in, or removes the existing connection if the block was
+        // filled before but has now been cleared out.
+        function applyThresholdSlot(existingId, numericEvent, valRaw, action, operator, pending) {
+            const complete = valRaw !== '' && !isNaN(parseFloat(valRaw)) && !!action;
+            if (complete) {
+                const value = parseFloat(valRaw);
+                if (existingId) {
+                    const existing = connections.find(c => c.id === existingId);
+                    if (existing) {
+                        existing.sourceEvent = numericEvent;
+                        existing.targetAction = action;
+                        existing.condition = { operator: operator, value: value };
+                    }
+                } else {
+                    connections.push({
+                        id: 'conn-' + (++connectionCounter),
+                        source: pending.sourceInst.id,
+                        sourceEvent: numericEvent,
+                        target: pending.targetInst.id,
+                        targetAction: action,
+                        condition: { operator: operator, value: value }
+                    });
+                }
+            } else if (existingId) {
+                connections = connections.filter(c => c.id !== existingId);
+            }
+        }
+
+        // Same idea as applyThresholdSlot() but for one side of a paired
+        // (boolean) edit — no condition/operator involved, just an action.
+        function applyPairedSlot(existingId, sourceId, targetId, eventName, action) {
+            if (action) {
+                if (existingId) {
+                    const existing = connections.find(c => c.id === existingId);
+                    if (existing) existing.targetAction = action;
+                } else {
+                    connections.push({
+                        id: 'conn-' + (++connectionCounter),
+                        source: sourceId,
+                        sourceEvent: eventName,
+                        target: targetId,
+                        targetAction: action,
+                        condition: null
+                    });
+                }
+            } else if (existingId) {
+                connections = connections.filter(c => c.id !== existingId);
+            }
+        }
+
+        function saveConnectionEdits(dualVisible, pairedVisible) {
+            if (dualVisible) {
+                const numericEvent = pendingConnection.numericEvent;
+                const ids = pendingConnection.dualEditIds || {};
+                applyThresholdSlot(
+                    ids.on, numericEvent,
+                    document.getElementById('onValueInput').value,
+                    document.getElementById('onActionSelect').value,
+                    document.getElementById('onOperatorSelect').value,
+                    pendingConnection
+                );
+                applyThresholdSlot(
+                    ids.off, numericEvent,
+                    document.getElementById('offValueInput').value,
+                    document.getElementById('offActionSelect').value,
+                    document.getElementById('offOperatorSelect').value,
+                    pendingConnection
+                );
+            } else if (pairedVisible) {
+                const pair = pendingConnection.eventPair;
+                const ids = pendingConnection.pairedEditIds || {};
+                applyPairedSlot(ids[0], pendingConnection.sourceInst.id, pendingConnection.targetInst.id, pair[0], document.getElementById('pairedAction1Select').value);
+                applyPairedSlot(ids[1], pendingConnection.sourceInst.id, pendingConnection.targetInst.id, pair[1], document.getElementById('pairedAction2Select').value);
+            } else {
+                const eventVal = document.getElementById('eventSelect').value;
+                const actionVal = document.getElementById('actionSelect').value;
+                const existing = connections.find(c => c.id === pendingConnection.editSingleId);
+                if (!existing || !eventVal || !actionVal) return;
+
+                const conditionVisible = document.getElementById('conditionGroup').style.display !== 'none';
+                let condition = null;
+                if (conditionVisible) {
+                    const rawValue = document.getElementById('conditionValue').value;
+                    if (rawValue !== '') {
+                        const operator = document.getElementById('conditionOperator').value;
+                        const value = parseFloat(rawValue);
+                        if (isNaN(value)) return;
+                        condition = { operator: operator, value: value };
+                    }
+                }
+
+                existing.sourceEvent = eventVal;
+                existing.targetAction = actionVal;
+                existing.condition = condition;
+            }
+        }
+
+        // Deletes a single connection after a confirm step (customConfirm(),
+        // matching the rest of the app's non-native confirm dialogs).
+        async function deleteConnection(connId) {
+            const conn = connections.find(c => c.id === connId);
+            if (!conn) return;
+
+            const msg = currentLang === 'en' ? 'Delete this connection?' : 'Διαγραφή αυτής της σύνδεσης;';
+            if (!(await customConfirm(msg))) return;
+
+            connections = connections.filter(c => c.id !== connId);
+            updateStats();
+        }
+
         // ==================== SIMULATION ====================
         function toggleSimulation() {
             if (placedComponents.length === 0) {
@@ -3934,6 +4382,11 @@
         function updateStats() {
             document.getElementById('componentsCount').textContent = placedComponents.length;
             document.getElementById('connectionsCount').textContent = connections.length;
+            // Every call site that mutates placedComponents/connections already
+            // calls updateStats() right after, so hooking the connections-list
+            // re-render in here (rather than duplicating the call at each of
+            // those sites) guarantees it always stays in sync.
+            renderConnectionsList();
         }
 
         // ==================== SCENARIOS ====================
