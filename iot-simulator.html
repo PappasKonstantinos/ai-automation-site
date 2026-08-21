@@ -634,6 +634,54 @@
             color: #f59e0b;
         }
 
+        .timer-settings-toggle {
+            display: block;
+            width: 26px;
+            height: 22px;
+            margin: 6px auto 0;
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid rgba(148, 163, 184, 0.3);
+            border-radius: 6px;
+            color: #94a3b8;
+            font-size: 12px;
+            line-height: 1;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .timer-settings-toggle:hover {
+            border-color: #06b6d4;
+            color: #e2e8f0;
+        }
+
+        .timer-settings-panel {
+            margin-top: 8px;
+            padding: 8px;
+            background: rgba(15, 23, 42, 0.5);
+            border: 1px solid rgba(6, 182, 212, 0.25);
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .timer-settings-row {
+            display: flex;
+            gap: 6px;
+        }
+
+        .timer-settings-row select,
+        .timer-settings-row input {
+            flex: 1;
+            min-width: 0;
+            background: rgba(30, 41, 59, 0.8);
+            border: 1px solid rgba(148, 163, 184, 0.3);
+            border-radius: 5px;
+            color: #e2e8f0;
+            font-size: 11px;
+            padding: 3px 4px;
+        }
+
         @keyframes pulse {
             0%, 100% { box-shadow: 0 0 30px rgba(16, 185, 129, 0.6); }
             50% { box-shadow: 0 0 40px rgba(16, 185, 129, 0.8); }
@@ -1993,6 +2041,17 @@
         // dangling setInterval behind.
         let sensorAutoIntervals = {};
 
+        // Active Timer countdowns/intervals, keyed by placed-component
+        // instance id: { id: <setTimeout/setInterval return value>, type:
+        // 'timeout'|'interval' }. Same independence/cleanup philosophy as
+        // sensorAutoIntervals above — a separate top-level map (not nested
+        // inside componentRuntimeState) so the cleanup sweep in
+        // stopEngineSimulation() can clear every handle by iterating this
+        // map directly, regardless of whether placedComponents has already
+        // been emptied by the time it runs (matters for clearCanvas(), which
+        // clears placedComponents BEFORE calling stopEngineSimulation()).
+        let timerHandles = {};
+
         // Component ids whose live behaviour is now driven by the engine below
         // instead of the old random-value-per-tick interval.
         const TRIGGER_COMPONENT_IDS = ['button', 'switch', 'motion-sensor', 'digital-input', 'proximity-sensor', 'push-button'];
@@ -2206,6 +2265,162 @@
             }
         }
 
+        // ==================== TIMER AUTONOMOUS BEHAVIOR ====================
+        // Timer (role "both") is driven entirely by incoming 'start'/'stop'/
+        // 'reset' actions from another connected component — never by
+        // clicking the Timer itself (it's not in TRIGGER_COMPONENT_IDS or
+        // SELF_TOGGLE_COMPONENT_IDS). Its own on/off visual reuses the exact
+        // same componentRuntimeState[id].on + stateLabels['timer'] mechanism
+        // every other self-toggle-style component uses — only how `on` gets
+        // set is different (a real countdown/interval instead of an instant
+        // click flip).
+
+        const TIMER_UNIT_MS = { sec: 1000, min: 60000, hour: 3600000 };
+
+        function getDefaultTimerConfig() {
+            // A fresh object every call — each Timer instance must own its
+            // own config, never share one by reference with another.
+            return { mode: 'on-delay', duration: 5, unit: 'sec' };
+        }
+
+        function timerDurationMs(config) {
+            const unitMs = TIMER_UNIT_MS[config.unit] || TIMER_UNIT_MS.sec;
+            const dur = parseFloat(config.duration);
+            return (isNaN(dur) || dur <= 0 ? 1 : dur) * unitMs;
+        }
+
+        function clearTimerHandle(componentId) {
+            const h = timerHandles[componentId];
+            if (!h) return;
+            if (h.type === 'interval') clearInterval(h.id);
+            else clearTimeout(h.id);
+            delete timerHandles[componentId];
+        }
+
+        // Called from stopEngineSimulation() so no Timer's countdown/interval
+        // ever keeps running (or leaking) past the end of a simulation run.
+        function clearAllTimerHandles() {
+            Object.keys(timerHandles).forEach(function(id) {
+                clearTimerHandle(id);
+            });
+        }
+
+        function startOnDelayCountdown(componentId, durationMs) {
+            const handle = setTimeout(function() {
+                delete timerHandles[componentId];
+                const state = componentRuntimeState[componentId];
+                if (!state) return;
+                state.timerPhase = 'running';
+                state.on = true;
+                updateComponentVisual(componentId);
+                fireEvent(componentId, 'elapsed');
+            }, durationMs);
+            timerHandles[componentId] = { id: handle, type: 'timeout' };
+        }
+
+        function startOffDelayCountdown(componentId, durationMs) {
+            const handle = setTimeout(function() {
+                delete timerHandles[componentId];
+                const state = componentRuntimeState[componentId];
+                if (!state) return;
+                state.timerPhase = 'idle';
+                state.on = false;
+                updateComponentVisual(componentId);
+                fireEvent(componentId, 'elapsed');
+            }, durationMs);
+            timerHandles[componentId] = { id: handle, type: 'timeout' };
+        }
+
+        function startCyclicInterval(componentId, durationMs) {
+            const handle = setInterval(function() {
+                const state = componentRuntimeState[componentId];
+                if (!state) return;
+                state.on = !state.on;
+                updateComponentVisual(componentId);
+                fireEvent(componentId, 'tick');
+            }, durationMs);
+            timerHandles[componentId] = { id: handle, type: 'interval' };
+        }
+
+        // Entry point for Timer's 'start'/'stop'/'reset' — called from
+        // executeAction() instead of falling through to its generic on/off
+        // switch, since Timer's behavior per mode is genuinely stateful
+        // (countdowns/intervals), not an instant flip.
+        function handleTimerAction(componentId, action) {
+            const comp = getComponentInstanceById(componentId);
+            if (!comp) return;
+            const config = comp.timerConfig || getDefaultTimerConfig();
+            const state = componentRuntimeState[componentId] || (componentRuntimeState[componentId] = {});
+            const durationMs = timerDurationMs(config);
+
+            if (action === 'reset') {
+                // Restarts whatever countdown/interval is CURRENTLY active
+                // from zero, without changing the current on/off state.
+                // No-op if there's nothing running (never started, or
+                // ON-Delay already settled into its steady "running" state
+                // with no active countdown left to restart).
+                const phase = state.timerPhase;
+                clearTimerHandle(componentId);
+                if (phase === 'onDelayCountdown') {
+                    startOnDelayCountdown(componentId, durationMs);
+                } else if (phase === 'offDelayCountdown') {
+                    startOffDelayCountdown(componentId, durationMs);
+                } else if (phase === 'cyclicRunning') {
+                    startCyclicInterval(componentId, durationMs);
+                }
+                return;
+            }
+
+            if (action === 'stop') {
+                if (config.mode === 'off-delay') {
+                    // Retriggerable off-delay: 'stop' doesn't turn off
+                    // immediately, it starts the countdown TO off. Ignored
+                    // if it's already off/idle — nothing to wind down.
+                    if (!state.on && state.timerPhase !== 'offDelayCountdown') return;
+                    clearTimerHandle(componentId);
+                    state.timerPhase = 'offDelayCountdown';
+                    startOffDelayCountdown(componentId, durationMs);
+                    return;
+                }
+
+                // ON-Delay and Cyclic: 'stop' always means immediate
+                // Stopped/OFF, cancelling any in-flight countdown/interval,
+                // with no event fired.
+                clearTimerHandle(componentId);
+                state.timerPhase = 'idle';
+                state.on = false;
+                updateComponentVisual(componentId);
+                return;
+            }
+
+            if (action === 'start') {
+                // Every 'start' is treated as a fresh (re)trigger of the
+                // whole cycle: cancel anything already in flight first, same
+                // spirit as OFF-Delay's explicit retrigger-before-elapse
+                // rule, applied uniformly across all three modes.
+                clearTimerHandle(componentId);
+
+                if (config.mode === 'on-delay') {
+                    state.timerPhase = 'onDelayCountdown';
+                    state.on = false; // stays off for the whole countdown
+                    updateComponentVisual(componentId);
+                    startOnDelayCountdown(componentId, durationMs);
+                } else if (config.mode === 'off-delay') {
+                    state.timerPhase = 'running';
+                    state.on = true; // on immediately
+                    updateComponentVisual(componentId);
+                    fireEvent(componentId, 'tick');
+                } else if (config.mode === 'cyclic') {
+                    state.timerPhase = 'cyclicRunning';
+                    state.on = true; // first half-cycle is ON
+                    updateComponentVisual(componentId);
+                    fireEvent(componentId, 'tick');
+                    startCyclicInterval(componentId, durationMs);
+                }
+                return;
+            }
+        }
+
         // Updates a simple runtime on/off state for the target component and
         // refreshes its visual. Every action this pass maps onto a single
         // boolean (`on`) — there's no value pipeline for actions yet (e.g.
@@ -2229,6 +2444,16 @@
                 state.displayValueType = typeof value;
                 state.lastAction = actionName;
                 updateComponentVisual(componentInstanceId);
+                return;
+            }
+
+            // Timer's start/stop/reset are genuinely stateful (countdowns/
+            // intervals per mode), not an instant on/off flip — handled by
+            // its own state machine instead of falling through to the
+            // generic switch below (which Motor's start/stop, sharing the
+            // same action names, still uses unchanged).
+            if (inst.componentId === 'timer' && (actionName === 'start' || actionName === 'stop' || actionName === 'reset')) {
+                handleTimerAction(componentInstanceId, actionName);
                 return;
             }
 
@@ -2461,6 +2686,11 @@
                 clearInterval(sensorAutoIntervals[id]);
             });
             sensorAutoIntervals = {};
+
+            // Same reasoning: stop every Timer's active countdown/interval
+            // regardless of mode, so none keeps running past the end of
+            // this simulation run.
+            clearAllTimerHandles();
 
             placedComponents.forEach(function(comp) {
                 const el = document.getElementById(comp.id);
@@ -3233,7 +3463,7 @@
             document.addEventListener('touchcancel', onTouchEnd);
         }
 
-        function addComponent(compData, x, y, forcedId) {
+        function addComponent(compData, x, y, forcedId, forcedTimerConfig) {
             let id;
             if (forcedId) {
                 // Restoring a saved component: keep its original instance id so
@@ -3259,7 +3489,17 @@
                 y: y,
                 value: getInitialValue(compData)
             };
-            
+
+            // Timer's own mode/duration/unit settings live on the placed
+            // component instance (not the shared componentTypes definition)
+            // so every Timer on the canvas has fully independent config.
+            // forcedTimerConfig restores a saved one on project load; a
+            // fresh Timer (dragged from the library, or from a scenario)
+            // gets its own new default object.
+            if (compData.id === 'timer') {
+                component.timerConfig = forcedTimerConfig || getDefaultTimerConfig();
+            }
+
             placedComponents.push(component);
             renderPlacedComponent(component);
             updateStats();
@@ -3304,12 +3544,38 @@
                     <input type="range" class="sim-slider" min="${sliderCfg.min}" max="${sliderCfg.max}" step="${sliderCfg.step}" value="${(sliderCfg.min + sliderCfg.max) / 2}">
                 </div>` : '';
 
+            // Timer's mode/duration/unit settings — always available (not
+            // just during simulation, unlike the sensor slider above), since
+            // the user needs to configure it before wiring/starting it.
+            // Collapsed behind a small ⚙️ toggle to keep the card compact.
+            const isTimer = component.componentId === 'timer';
+            const timerSettingsHtml = isTimer ?
+                `<button type="button" class="timer-settings-toggle" title="${currentLang === 'en' ? 'Timer settings' : 'Ρυθμίσεις χρονοδιακόπτη'}">⚙️</button>
+                <div class="timer-settings-panel" style="display:none;">
+                    <div class="timer-settings-row">
+                        <select class="timer-mode-select">
+                            <option value="on-delay">ON-Delay</option>
+                            <option value="off-delay">OFF-Delay</option>
+                            <option value="cyclic">Cyclic</option>
+                        </select>
+                    </div>
+                    <div class="timer-settings-row">
+                        <input type="number" class="timer-duration-input" min="0.1" step="0.1">
+                        <select class="timer-unit-select">
+                            <option value="sec">sec</option>
+                            <option value="min">min</option>
+                            <option value="hour">hour</option>
+                        </select>
+                    </div>
+                </div>` : '';
+
             div.innerHTML = `
                 <button class="component-remove" onclick="event.stopPropagation(); removeComponent('${component.id}')">×</button>
                 <div class="placed-icon">${component.icon}</div>
                 <div class="placed-name">${component.name}</div>
                 <div class="placed-value">${component.value}${component.unit}</div>
                 ${sliderHtml}
+                ${timerSettingsHtml}
             `;
 
             div.addEventListener('click', function(e) {
@@ -3342,6 +3608,47 @@
                 modeToggle.addEventListener('click', function(e) {
                     e.stopPropagation();
                     toggleSensorAutoMode(component.id);
+                });
+            }
+
+            if (isTimer) {
+                const gearBtn = div.querySelector('.timer-settings-toggle');
+                const panel = div.querySelector('.timer-settings-panel');
+                const modeSelect = div.querySelector('.timer-mode-select');
+                const durationInput = div.querySelector('.timer-duration-input');
+                const unitSelect = div.querySelector('.timer-unit-select');
+
+                // Reflect the component's current (or just-defaulted) config
+                // in the controls.
+                modeSelect.value = component.timerConfig.mode;
+                durationInput.value = component.timerConfig.duration;
+                unitSelect.value = component.timerConfig.unit;
+
+                // None of these should ever select the component or start a
+                // drag — same stopPropagation treatment as the slider above.
+                [gearBtn, panel, modeSelect, durationInput, unitSelect].forEach(function(el) {
+                    el.addEventListener('mousedown', function(e) { e.stopPropagation(); });
+                    el.addEventListener('click', function(e) { e.stopPropagation(); });
+                    el.addEventListener('touchstart', function(e) { e.stopPropagation(); }, { passive: true });
+                });
+
+                gearBtn.addEventListener('click', function() {
+                    panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+                });
+
+                // Mutates the SAME object stored in placedComponents (not a
+                // copy), so it's already correct wherever that instance is
+                // read from later (executeAction()'s handleTimerAction(),
+                // saveProject()'s components.map()).
+                modeSelect.addEventListener('change', function() {
+                    component.timerConfig.mode = modeSelect.value;
+                });
+                durationInput.addEventListener('input', function() {
+                    const val = parseFloat(durationInput.value);
+                    if (!isNaN(val) && val > 0) component.timerConfig.duration = val;
+                });
+                unitSelect.addEventListener('change', function() {
+                    component.timerConfig.unit = unitSelect.value;
                 });
             }
 
@@ -3506,6 +3813,10 @@
                 clearInterval(sensorAutoIntervals[id]);
                 delete sensorAutoIntervals[id];
             }
+
+            // Same idea for a Timer removed mid-countdown/interval — stop its
+            // handle rather than leaving it running on a deleted component.
+            clearTimerHandle(id);
 
             updateStats();
             updateConnectButtonState();
@@ -4532,11 +4843,19 @@
 
         // ==================== SIMULATION ====================
         function toggleSimulation() {
-            if (placedComponents.length === 0) {
+            // The "nothing to simulate" guard only makes sense when STARTING
+            // a run — stopping one must always be allowed to proceed, even
+            // if placedComponents is already empty. This matters for
+            // clearCanvas(), which empties placedComponents BEFORE calling
+            // toggleSimulation() to stop a running simulation: with the old
+            // unconditional guard, that stop call would silently no-op here,
+            // and stopEngineSimulation() (and its Timer/sensor-interval
+            // cleanup) would never run.
+            if (!simulationRunning && placedComponents.length === 0) {
                 showAlert(currentLang === 'en' ? 'Add components first' : 'Προσθέστε εξαρτήματα πρώτα', 'warning');
                 return;
             }
-            
+
             simulationRunning = !simulationRunning;
             
             const startBtn = document.getElementById('simulateBtn');
@@ -4915,7 +5234,10 @@
                     id: c.id,
                     componentId: c.componentId,
                     x: c.x,
-                    y: c.y
+                    y: c.y,
+                    // undefined for every non-Timer component — JSON.stringify
+                    // drops undefined-valued keys, so this is a no-op for them.
+                    timerConfig: c.timerConfig
                 })),
                 connections: connections.map(conn => ({
                     id: conn.id,
@@ -5074,7 +5396,7 @@
                         project.data.components.forEach(comp => {
                             const compData = componentTypes[currentLang].find(c => c.id === comp.componentId);
                             if (compData) {
-                                addComponent(compData, comp.x, comp.y, comp.id);
+                                addComponent(compData, comp.x, comp.y, comp.id, comp.timerConfig);
                             }
                         });
                     }
