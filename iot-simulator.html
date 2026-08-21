@@ -3723,8 +3723,19 @@
             const dualGroup = document.getElementById('dualThresholdGroup');
 
             const sourceType = pendingConnection ? pendingConnection.sourceType : null;
-            const pair = sourceType ? getEventPairFor(sourceType) : null;
-            const numericEvent = (!pair && sourceType) ? getNumericEventFor(sourceType) : null;
+            const targetType = pendingConnection ? pendingConnection.targetType : null;
+
+            // Display is a pure value-sink: whatever value arrives gets shown
+            // as-is (see updateDisplayVisual()), so a threshold or a paired
+            // ON/OFF split would never mean anything for it. This check has
+            // priority over the pair/numeric-event checks below — a Display
+            // target ALWAYS gets the plain single event+action UI, no matter
+            // what kind of source is on the other end (boolean-pair, numeric,
+            // or plain).
+            const forceSingleForDisplay = !!(targetType && targetType.id === 'display');
+
+            const pair = (!forceSingleForDisplay && sourceType) ? getEventPairFor(sourceType) : null;
+            const numericEvent = (!forceSingleForDisplay && !pair && sourceType) ? getNumericEventFor(sourceType) : null;
             if (pendingConnection) {
                 pendingConnection.eventPair = pair;
                 pendingConnection.numericEvent = numericEvent;
@@ -3971,7 +3982,14 @@
 
         function onEventChange() {
             const eventSelect = document.getElementById('eventSelect');
-            const isNumeric = NUMERIC_EVENTS.includes(eventSelect.value);
+            const targetType = pendingConnection ? pendingConnection.targetType : null;
+            // Same rule as refreshConnectionModalFields()'s forceSingleForDisplay:
+            // a Display target never gets a condition, even if the selected
+            // event happens to be numeric (e.g. Humidity Sensor's
+            // humidityChanged) — it should always forward the value
+            // unconditionally.
+            const isDisplayTarget = !!(targetType && targetType.id === 'display');
+            const isNumeric = !isDisplayTarget && NUMERIC_EVENTS.includes(eventSelect.value);
             document.getElementById('conditionGroup').style.display = isNumeric ? 'block' : 'none';
             if (isNumeric) updateConditionLabel();
             updateConnectionSaveButtonState();
