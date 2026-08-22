@@ -270,6 +270,7 @@
         }
 
         .component-item {
+            position: relative;
             background: rgba(30, 41, 59, 0.6);
             border: 1px solid rgba(6, 182, 212, 0.3);
             border-radius: 10px;
@@ -315,6 +316,153 @@
 
         .component-info {
             flex: 1;
+        }
+
+        /* Small info icon on each library card — see showComponentInfoPopup().
+           draggable="false" on the button itself (plus stopPropagation on its
+           own mousedown/click/touchstart, set inline in renderComponents())
+           keeps it from ever starting the card's native HTML5/touch drag. */
+        .component-info-icon {
+            position: absolute;
+            top: 6px;
+            right: 6px;
+            width: 20px;
+            height: 20px;
+            padding: 0;
+            background: rgba(15, 23, 42, 0.7);
+            border: 1px solid rgba(6, 182, 212, 0.4);
+            border-radius: 50%;
+            color: #06b6d4;
+            font-size: 11px;
+            line-height: 1;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+            z-index: 2;
+        }
+
+        .component-info-icon:hover {
+            background: rgba(6, 182, 212, 0.25);
+            border-color: #06b6d4;
+            color: #e2e8f0;
+        }
+
+        /* Lightweight tooltip-style popup (not a full .modal — no backdrop,
+           positioned next to the clicked info icon via
+           positionComponentInfoPopup()). Same dark/neon palette as the rest
+           of the app's modals. */
+        .component-info-popup {
+            display: none;
+            position: fixed;
+            z-index: 1100;
+            width: 300px;
+            max-width: calc(100vw - 20px);
+            max-height: 70vh;
+            overflow-y: auto;
+            background: linear-gradient(135deg, #1a2332 0%, #0f1923 100%);
+            border: 1px solid rgba(6, 182, 212, 0.35);
+            border-radius: 12px;
+            padding: 16px 18px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5), 0 0 60px rgba(6, 182, 212, 0.15);
+            color: #e2e8f0;
+            font-size: 12.5px;
+            line-height: 1.5;
+        }
+
+        .component-info-popup-close {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            background: rgba(239, 68, 68, 0.2);
+            border: 1px solid rgba(239, 68, 68, 0.4);
+            color: #ef4444;
+            border-radius: 6px;
+            width: 22px;
+            height: 22px;
+            cursor: pointer;
+            font-size: 14px;
+            line-height: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+
+        .component-info-popup-close:hover {
+            background: rgba(239, 68, 68, 0.3);
+        }
+
+        .component-info-popup-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 8px;
+            padding-right: 24px;
+        }
+
+        .component-info-popup-icon {
+            font-size: 20px;
+        }
+
+        .component-info-popup-name {
+            color: #06b6d4;
+            font-weight: 600;
+            font-size: 14px;
+        }
+
+        .component-info-popup-desc {
+            margin-bottom: 10px;
+            color: #cbd5e1;
+        }
+
+        .component-info-section-title {
+            color: #06b6d4;
+            font-weight: 600;
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin: 10px 0 4px;
+        }
+
+        .component-info-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .component-info-list li {
+            padding-left: 10px;
+            border-left: 2px solid rgba(6, 182, 212, 0.3);
+        }
+
+        .component-info-list strong {
+            color: #e2e8f0;
+        }
+
+        .component-info-special {
+            color: #cbd5e1;
+            background: rgba(6, 182, 212, 0.08);
+            border: 1px solid rgba(6, 182, 212, 0.2);
+            border-radius: 8px;
+            padding: 8px 10px;
+            margin-top: 4px;
+        }
+
+        .component-info-special code {
+            display: block;
+            margin-top: 6px;
+            background: rgba(0, 0, 0, 0.3);
+            padding: 6px 8px;
+            border-radius: 6px;
+            font-family: 'Courier New', monospace;
+            font-size: 11px;
+            white-space: pre;
+            color: #67e8f9;
         }
 
         .component-name {
@@ -3290,6 +3438,238 @@
             ]
         };
 
+        // ==================== COMPONENT INFO POPUP CONTENT ====================
+        // Reference text for the ℹ️ info popup on each component library
+        // card (see showComponentInfoPopup() below). Kept as flat lookup
+        // dictionaries — by event name / action name / component id — since
+        // most event and action names are reused across several component
+        // types (e.g. 'toggle', 'stateChanged', 'turnOn'), so this is far
+        // less repetitive than writing per-component blurbs from scratch for
+        // all 23 types. Every entry is en/gr, same language-switch pattern
+        // as the rest of the app (keyed off `currentLang`).
+
+        const EVENT_INFO = {
+            temperatureChanged: { en: 'Fires whenever the temperature reading changes; carries the new numeric value.', gr: 'Πυροδοτείται όταν αλλάζει η τιμή θερμοκρασίας· μεταφέρει τη νέα αριθμητική τιμή.' },
+            humidityChanged: { en: 'Fires whenever the humidity reading changes; carries the new numeric value (%).', gr: 'Πυροδοτείται όταν αλλάζει η τιμή υγρασίας· μεταφέρει τη νέα τιμή (%).' },
+            motionDetected: { en: 'Fires the instant movement is detected.', gr: 'Πυροδοτείται τη στιγμή που εντοπίζεται κίνηση.' },
+            motionCleared: { en: 'Fires when the area becomes clear of movement again.', gr: 'Πυροδοτείται όταν η περιοχή καθαρίζει ξανά από κίνηση.' },
+            stateChanged: { en: "Fires when the component's own on/off state changes.", gr: 'Πυροδοτείται όταν αλλάζει η δική του κατάσταση on/off.' },
+            OUT1changed: { en: "Fires whenever the script's OUT1 output changes value after a scan cycle.", gr: 'Πυροδοτείται όταν αλλάζει η τιμή της εξόδου OUT1 του script μετά από έναν scan cycle.' },
+            OUT2changed: { en: "Fires whenever the script's OUT2 output changes value after a scan cycle.", gr: 'Πυροδοτείται όταν αλλάζει η τιμή της εξόδου OUT2 του script μετά από έναν scan cycle.' },
+            OUT3changed: { en: "Fires whenever the script's OUT3 output changes value after a scan cycle.", gr: 'Πυροδοτείται όταν αλλάζει η τιμή της εξόδου OUT3 του script μετά από έναν scan cycle.' },
+            OUT4changed: { en: "Fires whenever the script's OUT4 output changes value after a scan cycle.", gr: 'Πυροδοτείται όταν αλλάζει η τιμή της εξόδου OUT4 του script μετά από έναν scan cycle.' },
+            messageReceived: { en: 'Fires when the gateway receives an incoming message.', gr: 'Πυροδοτείται όταν η πύλη λαμβάνει ένα εισερχόμενο μήνυμα.' },
+            triggered: { en: 'Fires when the alarm is triggered/activated.', gr: 'Πυροδοτείται όταν ενεργοποιείται ο συναγερμός.' },
+            cleared: { en: 'Fires when the alarm is cleared back to normal.', gr: 'Πυροδοτείται όταν ο συναγερμός καθαρίζει και επανέρχεται στο κανονικό.' },
+            pressed: { en: 'Fires the instant the button is pressed down.', gr: 'Πυροδοτείται τη στιγμή που πατιέται το κουμπί.' },
+            released: { en: 'Fires the instant the button is released.', gr: 'Πυροδοτείται τη στιγμή που αφήνεται το κουμπί.' },
+            turnedOn: { en: 'Fires when the switch is turned on.', gr: 'Πυροδοτείται όταν ο διακόπτης ανάβει.' },
+            turnedOff: { en: 'Fires when the switch is turned off.', gr: 'Πυροδοτείται όταν ο διακόπτης σβήνει.' },
+            tick: { en: 'Fires on every timer pulse/cycle — exact meaning depends on the selected mode.', gr: 'Πυροδοτείται σε κάθε παλμό/κύκλο του χρονοδιακόπτη — η ακριβής σημασία εξαρτάται από το mode.' },
+            elapsed: { en: 'Fires once the configured duration has fully elapsed.', gr: 'Πυροδοτείται μόλις ολοκληρωθεί ο ρυθμισμένος χρόνος.' },
+            powerReading: { en: 'Fires with the current power consumption reading.', gr: 'Πυροδοτείται με την τρέχουσα τιμή κατανάλωσης ισχύος.' },
+            locked: { en: 'Fires when the lock engages (locks).', gr: 'Πυροδοτείται όταν η κλειδαριά κλειδώνει.' },
+            unlocked: { en: 'Fires when the lock disengages (unlocks).', gr: 'Πυροδοτείται όταν η κλειδαριά ξεκλειδώνει.' },
+            targetReached: { en: 'Fires when the measured temperature reaches the target setpoint.', gr: 'Πυροδοτείται όταν η μετρούμενη θερμοκρασία φτάσει τον στόχο.' },
+            high: { en: 'Fires when the digital signal goes HIGH (ON).', gr: 'Πυροδοτείται όταν το ψηφιακό σήμα γίνεται HIGH (ON).' },
+            low: { en: 'Fires when the digital signal goes LOW (OFF).', gr: 'Πυροδοτείται όταν το ψηφιακό σήμα γίνεται LOW (OFF).' },
+            value: { en: 'Fires whenever the analog reading changes; carries the new numeric value.', gr: 'Πυροδοτείται όταν αλλάζει η αναλογική τιμή· μεταφέρει τη νέα αριθμητική τιμή.' },
+            objectDetected: { en: 'Fires when an object comes into range.', gr: 'Πυροδοτείται όταν ένα αντικείμενο μπει στην εμβέλεια.' },
+            objectCleared: { en: 'Fires when the object leaves range again.', gr: 'Πυροδοτείται όταν το αντικείμενο απομακρυνθεί από την εμβέλεια.' }
+        };
+
+        const ACTION_INFO = {
+            setOutput: { en: 'Generic ON action from another component (legacy, kept for backward compatibility).', gr: 'Γενική ενέργεια ON από άλλο component (παλαιότερη, διατηρείται για συμβατότητα).' },
+            setIN1: { en: "Writes an incoming value into the PLC's virtual input IN1, for its script to read.", gr: 'Γράφει μια εισερχόμενη τιμή στην εικονική είσοδο IN1 του PLC, για να τη διαβάσει το script του.' },
+            setIN2: { en: "Writes an incoming value into the PLC's virtual input IN2, for its script to read.", gr: 'Γράφει μια εισερχόμενη τιμή στην εικονική είσοδο IN2 του PLC, για να τη διαβάσει το script του.' },
+            setIN3: { en: "Writes an incoming value into the PLC's virtual input IN3, for its script to read.", gr: 'Γράφει μια εισερχόμενη τιμή στην εικονική είσοδο IN3 του PLC, για να τη διαβάσει το script του.' },
+            setIN4: { en: "Writes an incoming value into the PLC's virtual input IN4, for its script to read.", gr: 'Γράφει μια εισερχόμενη τιμή στην εικονική είσοδο IN4 του PLC, για να τη διαβάσει το script του.' },
+            publish: { en: 'Publishes/sends a message outward (momentary, not a persistent state).', gr: 'Δημοσιεύει/στέλνει ένα μήνυμα προς τα έξω (στιγμιαία ενέργεια, όχι μόνιμη κατάσταση).' },
+            start: { en: "Starts the component's operation.", gr: 'Ξεκινάει τη λειτουργία του.' },
+            stop: { en: "Stops the component's operation.", gr: 'Σταματάει τη λειτουργία του.' },
+            setSpeed: { en: "Sets the motor's speed.", gr: 'Ρυθμίζει την ταχύτητα του κινητήρα.' },
+            toggle: { en: 'Flips the current on/off state to its opposite.', gr: 'Αντιστρέφει την τρέχουσα κατάσταση on/off.' },
+            open: { en: 'Opens the valve.', gr: 'Ανοίγει τη βαλβίδα.' },
+            close: { en: 'Closes the valve.', gr: 'Κλείνει τη βαλβίδα.' },
+            setPosition: { en: "Sets the valve to a specific position/opening percentage.", gr: 'Ρυθμίζει τη βαλβίδα σε συγκεκριμένη θέση/ποσοστό ανοίγματος.' },
+            trigger: { en: 'Activates the alarm.', gr: 'Ενεργοποιεί τον συναγερμό.' },
+            clear: { en: 'Clears/resets the alarm back to normal.', gr: 'Καθαρίζει/επαναφέρει τον συναγερμό στο κανονικό.' },
+            setValue: { en: 'Accepts and stores whatever value arrives (number, boolean, or text).', gr: 'Δέχεται και αποθηκεύει ό,τι τιμή έρθει (αριθμό, boolean, ή κείμενο).' },
+            setState: { en: "Sets the switch's on/off state directly.", gr: 'Ρυθμίζει απευθείας την κατάσταση on/off του διακόπτη.' },
+            reset: { en: 'Restarts the currently running countdown/cycle from the beginning, without changing state.', gr: 'Επανεκκινεί το τρέχον countdown/κύκλο από την αρχή, χωρίς να αλλάξει η κατάσταση.' },
+            turnOn: { en: 'Switches the component ON.', gr: 'Ενεργοποιεί το component (ON).' },
+            turnOff: { en: 'Switches the component OFF.', gr: 'Απενεργοποιεί το component (OFF).' },
+            setBrightness: { en: "Sets the lamp's brightness level.", gr: 'Ρυθμίζει τη φωτεινότητα της λάμπας.' },
+            lock: { en: 'Locks the door.', gr: 'Κλειδώνει την πόρτα.' },
+            unlock: { en: 'Unlocks the door.', gr: 'Ξεκλειδώνει την πόρτα.' },
+            setTarget: { en: "Sets the thermostat's target temperature.", gr: 'Ρυθμίζει την επιθυμητή θερμοκρασία-στόχο του θερμοστάτη.' },
+            setHigh: { en: 'Sets the digital output to HIGH (ON).', gr: 'Ρυθμίζει την ψηφιακή έξοδο σε HIGH (ON).' },
+            setLow: { en: 'Sets the digital output to LOW (OFF).', gr: 'Ρυθμίζει την ψηφιακή έξοδο σε LOW (OFF).' },
+            engage: { en: 'Engages the contactor (closes the power circuit).', gr: 'Ενεργοποιεί τον επαφέα (κλείνει το κύκλωμα ισχύος).' },
+            disengage: { en: 'Disengages the contactor (opens the power circuit).', gr: 'Απενεργοποιεί τον επαφέα (ανοίγει το κύκλωμα ισχύος).' }
+        };
+
+        const COMPONENT_SUMMARY = {
+            'temp-sensor': { en: 'Measures the ambient temperature and reports it live as a numeric value.', gr: 'Μετρά τη θερμοκρασία του περιβάλλοντος και αναφέρει live την αριθμητική τιμή.' },
+            'humidity-sensor': { en: 'Measures the ambient relative humidity and reports it live as a percentage.', gr: 'Μετρά τη σχετική υγρασία του περιβάλλοντος και αναφέρει live το ποσοστό.' },
+            'motion-sensor': { en: 'Detects movement in its field of view and reports when motion starts or stops.', gr: 'Εντοπίζει κίνηση στο πεδίο ανίχνευσής του και αναφέρει πότε ξεκινάει ή σταματάει.' },
+            plc: { en: 'A small programmable controller: runs your own IF/THEN/ELSE script against 4 virtual inputs to drive 4 virtual outputs.', gr: 'Ένας μικρός προγραμματιζόμενος ελεγκτής: εκτελεί το δικό σου script IF/THEN/ELSE πάνω σε 4 εικονικές εισόδους για να οδηγήσει 4 εικονικές εξόδους.' },
+            gateway: { en: 'Represents an IoT gateway bridging protocols like MQTT/Modbus — publishes messages outward.', gr: 'Αναπαριστά μια πύλη IoT που γεφυρώνει πρωτόκολλα όπως MQTT/Modbus — δημοσιεύει μηνύματα προς τα έξω.' },
+            motor: { en: 'An actuator that can start, stop, and run at a set speed.', gr: 'Ενεργοποιητής που μπορεί να ξεκινήσει, να σταματήσει, και να λειτουργήσει σε συγκεκριμένη ταχύτητα.' },
+            valve: { en: 'Controls the flow of a fluid/gas — can be fully open, fully closed, or set to a specific position.', gr: 'Ελέγχει τη ροή υγρού/αερίου — μπορεί να είναι πλήρως ανοιχτή, πλήρως κλειστή, ή σε συγκεκριμένη θέση.' },
+            alarm: { en: 'A siren/notification output that can be triggered and cleared.', gr: 'Έξοδος σειρήνας/ειδοποίησης που μπορεί να ενεργοποιηθεί και να καθαριστεί.' },
+            display: { en: 'A generic screen that shows whatever value arrives from a connected source.', gr: 'Μια γενική οθόνη που δείχνει ό,τι τιμή έρθει από μια συνδεδεμένη πηγή.' },
+            button: { en: 'A momentary push button (Smart Home) — fires while pressed and again when released.', gr: 'Στιγμιαίο κουμπί (Smart Home) — πυροδοτεί όσο πατιέται και ξανά όταν αφεθεί.' },
+            switch: { en: 'A simple on/off toggle switch.', gr: 'Απλός διακόπτης on/off.' },
+            timer: { en: 'A configurable countdown/interval timer with 3 selectable behaviors.', gr: 'Ρυθμιζόμενος χρονοδιακόπτης countdown/interval με 3 επιλέξιμες συμπεριφορές.' },
+            lamp: { en: 'A smart light bulb that can be switched on/off or dimmed.', gr: 'Έξυπνος λαμπτήρας που μπορεί να ανάψει/σβήσει ή να ρυθμιστεί η φωτεινότητά του.' },
+            'smart-plug': { en: 'A smart power outlet that can be switched on/off and reports its power consumption.', gr: 'Έξυπνη πρίζα που μπορεί να ανάψει/σβήσει και αναφέρει την κατανάλωση ισχύος της.' },
+            'door-lock': { en: 'A smart door lock that can be locked and unlocked.', gr: 'Έξυπνη κλειδαριά πόρτας που μπορεί να κλειδώσει και να ξεκλειδώσει.' },
+            thermostat: { en: 'Reads room temperature and can be given a target temperature to reach.', gr: 'Μετρά τη θερμοκρασία δωματίου και μπορεί να δεχτεί μια θερμοκρασία-στόχο.' },
+            'digital-input': { en: 'A binary industrial input signal — either HIGH (ON) or LOW (OFF).', gr: 'Δυαδικό βιομηχανικό σήμα εισόδου — είτε HIGH (ON) είτε LOW (OFF).' },
+            'digital-output': { en: 'A binary industrial output/relay signal that can be set HIGH or LOW.', gr: 'Δυαδικό βιομηχανικό σήμα εξόδου/ρελέ που μπορεί να ρυθμιστεί σε HIGH ή LOW.' },
+            'analog-input': { en: 'Reads a continuous industrial signal (e.g. 4-20mA / 0-10V).', gr: 'Διαβάζει ένα συνεχές βιομηχανικό σήμα (π.χ. 4-20mA / 0-10V).' },
+            'analog-output': { en: 'Outputs a continuous industrial control value.', gr: 'Στέλνει μια συνεχή βιομηχανική τιμή ελέγχου.' },
+            contactor: { en: 'A heavy-duty electrical switch used to engage/disengage high-power circuits.', gr: 'Βαρέως τύπου ηλεκτρικός διακόπτης για ενεργοποίηση/απενεργοποίηση κυκλωμάτων υψηλής ισχύος.' },
+            'proximity-sensor': { en: 'Detects when an object comes near or moves away, without physical contact.', gr: 'Ανιχνεύει πότε ένα αντικείμενο πλησιάζει ή απομακρύνεται, χωρίς φυσική επαφή.' },
+            'push-button': { en: 'A panel-mounted industrial momentary pushbutton — fires while pressed and again when released.', gr: 'Βιομηχανικό μπουτόν στιγμιαίας λειτουργίας — πυροδοτεί όσο πατιέται και ξανά όταν αφεθεί.' }
+        };
+
+        // Extra "how it works" notes for the 3 components whose behavior
+        // isn't fully captured by a plain events/actions list.
+        const COMPONENT_SPECIAL_NOTES = {
+            timer: {
+                en: '<strong>Modes:</strong><br>' +
+                    '• <strong>ON-Delay:</strong> after \'start\', waits the full duration before turning ON.<br>' +
+                    '• <strong>OFF-Delay:</strong> turns ON immediately on \'start\', then waits the duration after \'stop\' before turning OFF.<br>' +
+                    '• <strong>Cyclic:</strong> turns ON immediately on \'start\', then keeps toggling ON/OFF every duration until stopped.',
+                gr: '<strong>Modes:</strong><br>' +
+                    '• <strong>ON-Delay:</strong> μετά το \'start\', περιμένει όλη τη διάρκεια πριν ανάψει.<br>' +
+                    '• <strong>OFF-Delay:</strong> ανάβει αμέσως στο \'start\', μετά περιμένει τη διάρκεια μετά το \'stop\' πριν σβήσει.<br>' +
+                    '• <strong>Cyclic:</strong> ανάβει αμέσως στο \'start\', μετά εναλλάσσεται ON/OFF κάθε διάρκεια μέχρι να σταματήσει.'
+            },
+            plc: {
+                en: '<strong>IN1-IN4</strong> are 4 virtual inputs written by other components (via setIN1-setIN4); <strong>OUT1-OUT4</strong> are 4 virtual outputs your script controls, which fire OUT1changed-OUT4changed to drive other components. Write the script in the ⚙️ panel once placed. Example:' +
+                    '<code>IF IN1 = ON AND IN2 &gt; 30 THEN\n&nbsp;&nbsp;OUT1 = ON\nELSE\n&nbsp;&nbsp;OUT1 = OFF\nEND IF</code>',
+                gr: 'Τα <strong>IN1-IN4</strong> είναι 4 εικονικές είσοδοι που γράφονται από άλλα components (μέσω setIN1-setIN4)· τα <strong>OUT1-OUT4</strong> είναι 4 εικονικές έξοδοι που ελέγχει το script σου, οι οποίες πυροδοτούν OUT1changed-OUT4changed για να οδηγήσουν άλλα components. Γράψε το script στο πάνελ ⚙️ αφού το τοποθετήσεις. Παράδειγμα:' +
+                    '<code>IF IN1 = ON AND IN2 &gt; 30 THEN\n&nbsp;&nbsp;OUT1 = ON\nELSE\n&nbsp;&nbsp;OUT1 = OFF\nEND IF</code>'
+            },
+            display: {
+                en: 'Accepts a value of ANY type from a connected source — boolean shows as ON/OFF, number shows rounded to 1 decimal, text shows as-is. It automatically adapts its rendering to whatever arrives.',
+                gr: 'Δέχεται τιμή ΟΠΟΙΟΥΔΗΠΟΤΕ τύπου από μια συνδεδεμένη πηγή — boolean εμφανίζεται ως ON/OFF, αριθμός στρογγυλεύεται σε 1 δεκαδικό, κείμενο εμφανίζεται ως έχει. Προσαρμόζεται αυτόματα ανάλογα με το τι φτάνει.'
+            }
+        };
+
+        // Builds the popup's inner HTML for one component type, in the
+        // current language. Events/Actions sections are omitted entirely
+        // when the type's array is empty (e.g. a pure sensor has no
+        // actions) — same "αν έχει" rule the user asked for.
+        function buildComponentInfoHtml(compType) {
+            const lang = currentLang;
+            const summaryInfo = COMPONENT_SUMMARY[compType.id];
+            const summary = summaryInfo ? summaryInfo[lang] : '';
+
+            const eventsHtml = compType.events.length ? (
+                '<div class="component-info-section-title">' + (lang === 'en' ? 'Events' : 'Γεγονότα') + '</div>' +
+                '<ul class="component-info-list">' + compType.events.map(function(ev) {
+                    const info = EVENT_INFO[ev];
+                    return '<li><strong>' + humanizeIdentifier(ev) + '</strong>' + (info ? ' — ' + info[lang] : '') + '</li>';
+                }).join('') + '</ul>'
+            ) : '';
+
+            const actionsHtml = compType.actions.length ? (
+                '<div class="component-info-section-title">' + (lang === 'en' ? 'Actions' : 'Ενέργειες') + '</div>' +
+                '<ul class="component-info-list">' + compType.actions.map(function(act) {
+                    const info = ACTION_INFO[act];
+                    return '<li><strong>' + humanizeIdentifier(act) + '</strong>' + (info ? ' — ' + info[lang] : '') + '</li>';
+                }).join('') + '</ul>'
+            ) : '';
+
+            const specialInfo = COMPONENT_SPECIAL_NOTES[compType.id];
+            const specialHtml = specialInfo ? (
+                '<div class="component-info-section-title">' + (lang === 'en' ? 'How it works' : 'Πώς λειτουργεί') + '</div>' +
+                '<div class="component-info-special">' + specialInfo[lang] + '</div>'
+            ) : '';
+
+            return (
+                '<button type="button" class="component-info-popup-close" onclick="closeComponentInfoPopup()">×</button>' +
+                '<div class="component-info-popup-header">' +
+                    '<span class="component-info-popup-icon">' + compType.icon + '</span>' +
+                    '<span class="component-info-popup-name">' + compType.name + '</span>' +
+                '</div>' +
+                '<div class="component-info-popup-desc">' + summary + '</div>' +
+                eventsHtml + actionsHtml + specialHtml
+            );
+        }
+
+        // Tracks which component's popup is currently open (or null), so a
+        // second click on the SAME icon toggles it closed instead of just
+        // re-opening identical content, and so renderComponents() knows to
+        // always close it on re-render (tab switch / language switch — the
+        // icon element that opened it no longer exists after that).
+        let openComponentInfoId = null;
+
+        function showComponentInfoPopup(ev, componentId) {
+            const compType = componentTypes[currentLang].find(t => t.id === componentId);
+            if (!compType) return;
+
+            const popup = document.getElementById('componentInfoPopup');
+            if (!popup) return;
+
+            if (openComponentInfoId === componentId && popup.style.display === 'block') {
+                closeComponentInfoPopup();
+                return;
+            }
+
+            popup.innerHTML = buildComponentInfoHtml(compType);
+            popup.style.display = 'block';
+            openComponentInfoId = componentId;
+
+            positionComponentInfoPopup(ev.currentTarget, popup);
+        }
+
+        // Anchors the popup next to the clicked icon, clamped so it never
+        // overflows off the right/bottom edge of the viewport (flips above
+        // the icon instead when there's not enough room below).
+        function positionComponentInfoPopup(iconEl, popup) {
+            const rect = iconEl.getBoundingClientRect();
+            const margin = 8;
+            let left = rect.left;
+            let top = rect.bottom + margin;
+
+            const popupWidth = popup.offsetWidth;
+            const popupHeight = popup.offsetHeight;
+
+            if (left + popupWidth > window.innerWidth - margin) {
+                left = Math.max(margin, window.innerWidth - popupWidth - margin);
+            }
+            if (top + popupHeight > window.innerHeight - margin) {
+                top = Math.max(margin, rect.top - popupHeight - margin);
+            }
+
+            popup.style.left = left + 'px';
+            popup.style.top = top + 'px';
+        }
+
+        function closeComponentInfoPopup() {
+            const popup = document.getElementById('componentInfoPopup');
+            if (!popup) return;
+            popup.style.display = 'none';
+            popup.innerHTML = '';
+            openComponentInfoId = null;
+        }
+
+        // Click anywhere outside the popup closes it. The icon's own click
+        // handler calls stopPropagation() before opening, so the click that
+        // OPENS a popup never reaches here in the same event — only a
+        // later, separate click can close it.
+        document.addEventListener('click', function(e) {
+            const popup = document.getElementById('componentInfoPopup');
+            if (!popup || popup.style.display !== 'block') return;
+            if (popup.contains(e.target)) return;
+            closeComponentInfoPopup();
+        });
+
         // ==================== SCENARIO DEFINITIONS ====================
         const scenarios = {
             warehouse: [
@@ -3743,6 +4123,11 @@
         }
 
         function renderComponents() {
+            // The popup's anchor (a specific ℹ️ icon element) is about to be
+            // destroyed by the innerHTML reset below — always close it here
+            // rather than leaving it visually orphaned mid-air.
+            closeComponentInfoPopup();
+
             const library = document.getElementById('componentLibrary');
             library.innerHTML = '';
 
@@ -3758,7 +4143,12 @@
                 div.draggable = true;
                 div.dataset.componentId = comp.id;
 
+                const infoTitle = currentLang === 'en' ? 'Info' : 'Πληροφορίες';
                 div.innerHTML = `
+                    <button type="button" class="component-info-icon" draggable="false" title="${infoTitle}"
+                        onmousedown="event.stopPropagation();"
+                        ontouchstart="event.stopPropagation();"
+                        onclick="event.stopPropagation(); showComponentInfoPopup(event, '${comp.id}')">ℹ️</button>
                     <div class="component-icon">${comp.icon}</div>
                     <div class="component-info">
                         <div class="component-name">${comp.name}</div>
@@ -6235,5 +6625,10 @@
             </div>
         </div>
     </div>
+
+    <!-- Lightweight info popup for component library cards — see
+         showComponentInfoPopup()/closeComponentInfoPopup(). Populated
+         dynamically, positioned next to whichever ℹ️ icon was clicked. -->
+    <div class="component-info-popup" id="componentInfoPopup"></div>
 </body>
 </html>
