@@ -682,6 +682,61 @@
             padding: 3px 4px;
         }
 
+        .plc-settings-toggle {
+            display: block;
+            width: 26px;
+            height: 22px;
+            margin: 6px auto 0;
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid rgba(148, 163, 184, 0.3);
+            border-radius: 6px;
+            color: #94a3b8;
+            font-size: 12px;
+            line-height: 1;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .plc-settings-toggle:hover {
+            border-color: #06b6d4;
+            color: #e2e8f0;
+        }
+
+        .plc-settings-panel {
+            margin-top: 8px;
+            padding: 8px;
+            background: rgba(15, 23, 42, 0.5);
+            border: 1px solid rgba(6, 182, 212, 0.25);
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .plc-script-textarea {
+            width: 100%;
+            min-width: 180px;
+            background: rgba(30, 41, 59, 0.8);
+            border: 1px solid rgba(148, 163, 184, 0.3);
+            border-radius: 5px;
+            color: #e2e8f0;
+            font-family: 'Courier New', monospace;
+            font-size: 11px;
+            line-height: 1.4;
+            padding: 6px;
+            resize: vertical;
+        }
+
+        .plc-script-error {
+            font-size: 10px;
+            line-height: 1.4;
+            color: #f87171;
+            background: rgba(248, 113, 113, 0.1);
+            border: 1px solid rgba(248, 113, 113, 0.3);
+            border-radius: 5px;
+            padding: 4px 6px;
+        }
+
         @keyframes pulse {
             0%, 100% { box-shadow: 0 0 30px rgba(16, 185, 129, 0.6); }
             50% { box-shadow: 0 0 40px rgba(16, 185, 129, 0.8); }
@@ -2052,6 +2107,14 @@
         // clears placedComponents BEFORE calling stopEngineSimulation()).
         let timerHandles = {};
 
+        // Active PLC script scan-cycle intervals, keyed by placed-component
+        // instance id — same independence/cleanup philosophy as
+        // sensorAutoIntervals/timerHandles above (a separate top-level map,
+        // not nested inside componentRuntimeState, so stopEngineSimulation()
+        // can always clear every handle regardless of placedComponents'
+        // state when it runs).
+        let plcScanHandles = {};
+
         // Component ids whose live behaviour is now driven by the engine below
         // instead of the old random-value-per-tick interval.
         const TRIGGER_COMPONENT_IDS = ['button', 'switch', 'motion-sensor', 'digital-input', 'proximity-sensor', 'push-button'];
@@ -2421,6 +2484,411 @@
             }
         }
 
+        // ==================== PLC MINI-SCRIPTING ENGINE ====================
+        // PLC Controller gets 4 virtual inputs (IN1-IN4, read-only in-script,
+        // written from outside via the 'setIN1'..'setIN4' actions) and 4
+        // virtual outputs (OUT1-OUT4, read-write in-script, read from outside
+        // via the 'OUT1changed'..'OUT4changed' events) — wired using the
+        // existing connection system, same as every other component. Each
+        // placed PLC owns its own script text (component.plcScript, saved/
+        // loaded like timerConfig) and its own independent runtime state
+        // (componentRuntimeState[id].plcInputs/.plcOutputs/.plcAst/.plcError).
+        //
+        // The script is a tiny Structured-Text-like language, deliberately
+        // NOT implemented via eval()/Function() — a real hand-rolled
+        // tokenizer + recursive-descent parser + tree-walking evaluator, so a
+        // malformed script can never execute arbitrary JS or crash the page.
+        //
+        // Syntax (case-insensitive keywords/identifiers):
+        //   IN1..IN4, OUT1..OUT4   variables (IN* read-only, OUT* read-write)
+        //   ON / OFF               boolean literals
+        //   30, 25.5               number literals
+        //   >  <  >=  <=  =  <>    comparison operators ('=' is equality
+        //                          inside an expression, never assignment —
+        //                          assignment only ever appears as the whole
+        //                          statement "OUTx = <expression>")
+        //   AND  OR  NOT           logical operators
+        //   IF <cond> THEN <stmts> [ELSE <stmts>] END IF
+        //   OUTx = <expression>
+        //   // comment   or   # comment   (rest of line ignored)
+        //   blank lines allowed anywhere
+        //
+        // Example (also the default/placeholder script for a new PLC):
+        //   IF IN1 = ON AND IN2 > 30 THEN
+        //     OUT1 = ON
+        //   ELSE
+        //     OUT1 = OFF
+        //   END IF
+
+        const PLC_SCAN_INTERVAL_MS = 200;
+
+        const DEFAULT_PLC_SCRIPT =
+            'IF IN1 = ON AND IN2 > 30 THEN\n' +
+            '  OUT1 = ON\n' +
+            'ELSE\n' +
+            '  OUT1 = OFF\n' +
+            'END IF';
+
+        function getDefaultPlcInputs() {
+            return { IN1: false, IN2: false, IN3: false, IN4: false };
+        }
+        function getDefaultPlcOutputs() {
+            return { OUT1: false, OUT2: false, OUT3: false, OUT4: false };
+        }
+
+        // Plain Error with a `.plcScriptLine` attached — thrown by the
+        // tokenizer/parser on any malformed input, caught by
+        // compilePlcScript() so a bad script only shows an error message and
+        // stops that PLC's own execution, never crashes the page.
+        function makePlcScriptError(message, line) {
+            const err = new Error(message);
+            err.plcScriptLine = line;
+            return err;
+        }
+
+        // ---- Tokenizer ----
+        function tokenizePlcScript(scriptText) {
+            const lines = (scriptText || '').split('\n');
+            const tokens = [];
+
+            for (let i = 0; i < lines.length; i++) {
+                const lineNum = i + 1;
+                let line = lines[i];
+                const commentMatch = line.match(/(\/\/|#)/);
+                if (commentMatch) line = line.slice(0, commentMatch.index);
+
+                let pos = 0;
+                let sawToken = false;
+                while (pos < line.length) {
+                    const rest = line.slice(pos);
+                    const wsMatch = /^\s+/.exec(rest);
+                    if (wsMatch) { pos += wsMatch[0].length; continue; }
+                    if (pos >= line.length) break;
+
+                    const afterWs = line.slice(pos);
+                    let m;
+                    if ((m = /^-?\d+(\.\d+)?/.exec(afterWs))) {
+                        tokens.push({ type: 'NUMBER', value: parseFloat(m[0]), line: lineNum });
+                        pos += m[0].length;
+                    } else if ((m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(afterWs))) {
+                        tokens.push({ type: 'IDENT', value: m[0].toUpperCase(), line: lineNum });
+                        pos += m[0].length;
+                    } else if ((m = /^(<>|>=|<=|=|>|<)/.exec(afterWs))) {
+                        tokens.push({ type: 'OP', value: m[0], line: lineNum });
+                        pos += m[0].length;
+                    } else {
+                        throw makePlcScriptError(
+                            (currentLang === 'en' ? 'Unexpected character "' : 'Μη αναμενόμενος χαρακτήρας "') + afterWs[0] + '"',
+                            lineNum
+                        );
+                    }
+                    sawToken = true;
+                }
+                if (sawToken) tokens.push({ type: 'NEWLINE', line: lineNum });
+            }
+            tokens.push({ type: 'EOF', line: lines.length || 1 });
+            return tokens;
+        }
+
+        // ---- Parser (recursive descent) ----
+        // Grammar:
+        //   Program    := Statement*
+        //   Statement  := IfStatement | Assignment
+        //   IfStatement:= IF Expression THEN Statement* (ELSE Statement*)? END IF
+        //   Assignment := OUTx '=' Expression
+        //   Expression := Or
+        //   Or         := And (OR And)*
+        //   And        := Not (AND Not)*
+        //   Not        := NOT Not | Comparison
+        //   Comparison := Primary (CompOp Primary)?
+        //   Primary    := NUMBER | ON | OFF | IN1..IN4 | OUT1..OUT4
+        function parsePlcScript(scriptText) {
+            const tokens = tokenizePlcScript(scriptText);
+            let pos = 0;
+
+            function peek() { return tokens[pos]; }
+            function advance() { return tokens[pos++]; }
+            function atEnd() { return peek().type === 'EOF'; }
+            function skipNewlines() { while (peek().type === 'NEWLINE') advance(); }
+            function describe(t) {
+                if (t.type === 'EOF') return currentLang === 'en' ? 'end of script' : 'τέλος του script';
+                return t.value !== undefined ? String(t.value) : t.type;
+            }
+            function expectIdent(word) {
+                skipNewlines();
+                const t = peek();
+                if (t.type !== 'IDENT' || t.value !== word) {
+                    throw makePlcScriptError(
+                        (currentLang === 'en' ? `Expected "${word}" but found "` : `Αναμενόταν "${word}" αλλά βρέθηκε "`) + describe(t) + '"',
+                        t.line
+                    );
+                }
+                return advance();
+            }
+
+            function parseStatementList(stopWords) {
+                const stmts = [];
+                skipNewlines();
+                while (!atEnd() && !(peek().type === 'IDENT' && stopWords.includes(peek().value))) {
+                    stmts.push(parseStatement());
+                    skipNewlines();
+                }
+                return stmts;
+            }
+
+            function parseStatement() {
+                skipNewlines();
+                const t = peek();
+                if (t.type === 'IDENT' && t.value === 'IF') return parseIfStatement();
+                if (t.type === 'IDENT' && /^OUT[1-4]$/.test(t.value)) return parseAssignment();
+                throw makePlcScriptError(
+                    (currentLang === 'en' ? 'Expected "IF" or an OUT assignment but found "' : 'Αναμενόταν "IF" ή ανάθεση σε OUT αλλά βρέθηκε "') + describe(t) + '"',
+                    t.line
+                );
+            }
+
+            function parseIfStatement() {
+                const ifTok = expectIdent('IF');
+                const cond = parseExpression();
+                expectIdent('THEN');
+                const thenStmts = parseStatementList(['ELSE', 'END']);
+                let elseStmts = null;
+                skipNewlines();
+                if (peek().type === 'IDENT' && peek().value === 'ELSE') {
+                    advance();
+                    elseStmts = parseStatementList(['END']);
+                }
+                expectIdent('END');
+                expectIdent('IF');
+                return { type: 'if', cond, thenStmts, elseStmts, line: ifTok.line };
+            }
+
+            function parseAssignment() {
+                const target = advance();
+                skipNewlines();
+                const eq = peek();
+                if (!(eq.type === 'OP' && eq.value === '=')) {
+                    throw makePlcScriptError(
+                        (currentLang === 'en' ? `Expected "=" after "${target.value}"` : `Αναμενόταν "=" μετά το "${target.value}"`),
+                        eq.line
+                    );
+                }
+                advance();
+                const expr = parseExpression();
+                return { type: 'assign', target: target.value, expr, line: target.line };
+            }
+
+            function parseExpression() { return parseOr(); }
+            function parseOr() {
+                let left = parseAnd();
+                while (peek().type === 'IDENT' && peek().value === 'OR') {
+                    advance();
+                    left = { type: 'logical', op: 'OR', left, right: parseAnd() };
+                }
+                return left;
+            }
+            function parseAnd() {
+                let left = parseNot();
+                while (peek().type === 'IDENT' && peek().value === 'AND') {
+                    advance();
+                    left = { type: 'logical', op: 'AND', left, right: parseNot() };
+                }
+                return left;
+            }
+            function parseNot() {
+                if (peek().type === 'IDENT' && peek().value === 'NOT') {
+                    advance();
+                    return { type: 'not', expr: parseNot() };
+                }
+                return parseComparison();
+            }
+            function parseComparison() {
+                const left = parsePrimary();
+                if (peek().type === 'OP') {
+                    const op = advance().value;
+                    const right = parsePrimary();
+                    return { type: 'compare', op, left, right };
+                }
+                return left;
+            }
+            function parsePrimary() {
+                const t = peek();
+                if (t.type === 'NUMBER') { advance(); return { type: 'number', value: t.value }; }
+                if (t.type === 'IDENT') {
+                    if (t.value === 'ON') { advance(); return { type: 'bool', value: true }; }
+                    if (t.value === 'OFF') { advance(); return { type: 'bool', value: false }; }
+                    if (/^(IN[1-4]|OUT[1-4])$/.test(t.value)) { advance(); return { type: 'var', name: t.value }; }
+                    throw makePlcScriptError(
+                        (currentLang === 'en' ? 'Unexpected word "' : 'Μη αναμενόμενη λέξη "') + t.value + '"',
+                        t.line
+                    );
+                }
+                throw makePlcScriptError(
+                    (currentLang === 'en' ? 'Expected a value but found "' : 'Αναμενόταν τιμή αλλά βρέθηκε "') + describe(t) + '"',
+                    t.line
+                );
+            }
+
+            const program = parseStatementList([]);
+            if (!atEnd()) {
+                throw makePlcScriptError(
+                    (currentLang === 'en' ? 'Unexpected "' : 'Μη αναμενόμενο "') + describe(peek()) + '"',
+                    peek().line
+                );
+            }
+            return program;
+        }
+
+        // ---- Evaluator ----
+        function plcTruthy(v) { return typeof v === 'number' ? v !== 0 : !!v; }
+
+        function comparePlcValues(a, b, op) {
+            const bothBoolable = typeof a === 'boolean' || typeof b === 'boolean';
+            if (op === '=' || op === '<>') {
+                const eq = bothBoolable ? (!!a === !!b) : (Number(a) === Number(b));
+                return op === '=' ? eq : !eq;
+            }
+            const an = bothBoolable ? Number(!!a) : Number(a);
+            const bn = bothBoolable ? Number(!!b) : Number(b);
+            switch (op) {
+                case '>': return an > bn;
+                case '<': return an < bn;
+                case '>=': return an >= bn;
+                case '<=': return an <= bn;
+                default: return false;
+            }
+        }
+
+        function evalPlcExpr(node, vars) {
+            switch (node.type) {
+                case 'number': return node.value;
+                case 'bool': return node.value;
+                case 'var': return vars[node.name];
+                case 'not': return !plcTruthy(evalPlcExpr(node.expr, vars));
+                case 'logical': {
+                    const l = plcTruthy(evalPlcExpr(node.left, vars));
+                    if (node.op === 'AND') return l && plcTruthy(evalPlcExpr(node.right, vars));
+                    return l || plcTruthy(evalPlcExpr(node.right, vars));
+                }
+                case 'compare':
+                    return comparePlcValues(evalPlcExpr(node.left, vars), evalPlcExpr(node.right, vars), node.op);
+                default: return false;
+            }
+        }
+
+        function execPlcStatement(stmt, vars) {
+            if (stmt.type === 'if') {
+                if (plcTruthy(evalPlcExpr(stmt.cond, vars))) {
+                    stmt.thenStmts.forEach(s => execPlcStatement(s, vars));
+                } else if (stmt.elseStmts) {
+                    stmt.elseStmts.forEach(s => execPlcStatement(s, vars));
+                }
+            } else if (stmt.type === 'assign') {
+                vars[stmt.target] = evalPlcExpr(stmt.expr, vars);
+            }
+        }
+
+        // Runs the compiled AST once against the given inputs/previous
+        // outputs and returns the new OUT1-4 values. An OUT variable not
+        // touched by any executed assignment simply keeps its previous
+        // value (matches real PLC scan-cycle semantics — outputs hold state
+        // between scans).
+        function runPlcProgram(ast, inputs, previousOutputs) {
+            const vars = Object.assign({}, inputs, previousOutputs);
+            ast.forEach(stmt => execPlcStatement(stmt, vars));
+            return { OUT1: vars.OUT1, OUT2: vars.OUT2, OUT3: vars.OUT3, OUT4: vars.OUT4 };
+        }
+
+        // ---- Compile + scan-cycle wiring ----
+
+        // (Re)compiles one PLC's current script text, updates its runtime
+        // state (state.plcAst / state.plcError) and the small error message
+        // under its textarea. Called on every script edit (live feedback)
+        // and once when its scan interval starts.
+        function compilePlcScript(componentId) {
+            const comp = getComponentInstanceById(componentId);
+            if (!comp) return;
+            const state = componentRuntimeState[componentId] || (componentRuntimeState[componentId] = {});
+            if (!state.plcInputs) state.plcInputs = getDefaultPlcInputs();
+            if (!state.plcOutputs) state.plcOutputs = getDefaultPlcOutputs();
+
+            try {
+                state.plcAst = parsePlcScript(comp.plcScript || '');
+                state.plcError = null;
+            } catch (err) {
+                state.plcAst = null;
+                state.plcError = { message: err.message, line: err.plcScriptLine };
+            }
+            updatePlcErrorUI(componentId);
+        }
+
+        function updatePlcErrorUI(componentId) {
+            const el = document.getElementById(componentId);
+            if (!el) return;
+            const errorEl = el.querySelector('.plc-script-error');
+            if (!errorEl) return;
+
+            const state = componentRuntimeState[componentId];
+            const err = state && state.plcError;
+            if (err) {
+                errorEl.style.display = 'block';
+                errorEl.textContent = currentLang === 'en'
+                    ? `Syntax error on line ${err.line}: ${err.message}`
+                    : `Σφάλμα σύνταξης στη γραμμή ${err.line}: ${err.message}`;
+            } else {
+                errorEl.style.display = 'none';
+                errorEl.textContent = '';
+            }
+        }
+
+        // One scan cycle: re-evaluates the compiled script against the PLC's
+        // current inputs, and fires 'OUTxchanged' for every output whose
+        // value actually changed vs. the previous scan (so a downstream
+        // connection's action only runs on genuine transitions, never
+        // redundantly on an unchanged value). A PLC with a syntax error
+        // (state.plcAst === null) simply does nothing this tick — per the
+        // error-handling requirement, its script stays stopped without
+        // affecting any other component.
+        function runPlcScan(componentId) {
+            const state = componentRuntimeState[componentId];
+            if (!state || !state.plcAst) return;
+
+            const newOutputs = runPlcProgram(state.plcAst, state.plcInputs, state.plcOutputs);
+            ['OUT1', 'OUT2', 'OUT3', 'OUT4'].forEach(function(key) {
+                if (newOutputs[key] !== state.plcOutputs[key]) {
+                    state.plcOutputs[key] = newOutputs[key];
+                    fireEvent(componentId, key + 'changed', newOutputs[key]);
+                }
+            });
+        }
+
+        function clearPlcScanHandle(componentId) {
+            if (plcScanHandles[componentId]) {
+                clearInterval(plcScanHandles[componentId]);
+                delete plcScanHandles[componentId];
+            }
+        }
+
+        // Called from stopEngineSimulation() so no PLC's scan-cycle interval
+        // ever keeps running (or leaking) past the end of a simulation run —
+        // same reasoning as clearAllTimerHandles().
+        function clearAllPlcScanHandles() {
+            Object.keys(plcScanHandles).forEach(clearPlcScanHandle);
+        }
+
+        // Compiles the script, runs one immediate scan (so a PLC already
+        // satisfying its condition at simulation start doesn't sit idle for
+        // a full interval before its first output fires — same "fire once
+        // immediately" pattern as toggleSensorAutoMode()'s Auto mode), then
+        // starts the recurring scan-cycle interval.
+        function startPlcScan(componentId) {
+            compilePlcScript(componentId);
+            runPlcScan(componentId);
+            plcScanHandles[componentId] = setInterval(function() {
+                runPlcScan(componentId);
+            }, PLC_SCAN_INTERVAL_MS);
+        }
+
         // Updates a simple runtime on/off state for the target component and
         // refreshes its visual. Every action this pass maps onto a single
         // boolean (`on`) — there's no value pipeline for actions yet (e.g.
@@ -2454,6 +2922,19 @@
             // same action names, still uses unchanged).
             if (inst.componentId === 'timer' && (actionName === 'start' || actionName === 'stop' || actionName === 'reset')) {
                 handleTimerAction(componentInstanceId, actionName);
+                return;
+            }
+
+            // PLC's setIN1-4: same generic value-sink logic as Display's
+            // setValue above — just stores whatever arrives (boolean or
+            // number) into this instance's virtual input, for its own script
+            // to read on its next scan cycle (see runPlcScan()). Not a
+            // persistent on/off state, so it deliberately doesn't fall
+            // through to updateComponentVisual()/state.on below.
+            if (inst.componentId === 'plc' && /^setIN[1-4]$/.test(actionName)) {
+                if (!state.plcInputs) state.plcInputs = getDefaultPlcInputs();
+                state.plcInputs[actionName.slice(3)] = value;
+                state.lastAction = actionName;
                 return;
             }
 
@@ -2673,6 +3154,12 @@
                 const sliderWrap = el.querySelector('.sim-slider-wrap');
                 if (sliderWrap) sliderWrap.style.display = 'block';
             });
+
+            // Every placed PLC starts its own independent scan-cycle
+            // interval — see startPlcScan()/runPlcScan() above.
+            placedComponents.forEach(function(comp) {
+                if (comp.componentId === 'plc') startPlcScan(comp.id);
+            });
         }
 
         // Hides sliders and restores each covered component's normal
@@ -2691,6 +3178,9 @@
             // regardless of mode, so none keeps running past the end of
             // this simulation run.
             clearAllTimerHandles();
+
+            // Same reasoning again: stop every PLC's scan-cycle interval.
+            clearAllPlcScanHandles();
 
             placedComponents.forEach(function(comp) {
                 const el = document.getElementById(comp.id);
@@ -2743,7 +3233,7 @@
                 { id: 'temp-sensor', icon: '🌡️', name: 'Temperature Sensor', desc: 'Monitors temperature', type: 'sensor', unit: '°C', role: 'source', category: 'both', events: ['temperatureChanged'], actions: [] },
                 { id: 'humidity-sensor', icon: '💧', name: 'Humidity Sensor', desc: 'Monitors humidity', type: 'sensor', unit: '%', role: 'source', category: 'both', events: ['humidityChanged'], actions: [] },
                 { id: 'motion-sensor', icon: '👁️', name: 'Motion Detector', desc: 'Detects movement', type: 'sensor', unit: '', role: 'source', category: 'both', events: ['motionDetected', 'motionCleared'], actions: [] },
-                { id: 'plc', icon: '🖥️', name: 'PLC Controller', desc: 'Siemens S7-1200', type: 'controller', unit: '', role: 'both', category: 'both', events: ['stateChanged'], actions: ['setOutput'] },
+                { id: 'plc', icon: '🖥️', name: 'PLC Controller', desc: 'Siemens S7-1200', type: 'controller', unit: '', role: 'both', category: 'both', events: ['stateChanged', 'OUT1changed', 'OUT2changed', 'OUT3changed', 'OUT4changed'], actions: ['setOutput', 'setIN1', 'setIN2', 'setIN3', 'setIN4'] },
                 { id: 'gateway', icon: '📡', name: 'IoT Gateway', desc: 'MQTT/Modbus', type: 'gateway', unit: '', role: 'both', category: 'both', events: ['messageReceived'], actions: ['publish'] },
                 { id: 'motor', icon: '⚙️', name: 'Motor/Actuator', desc: 'Controls movement', type: 'actuator', unit: 'RPM', role: 'target', category: 'both', events: ['stateChanged'], actions: ['start', 'stop', 'setSpeed', 'toggle'] },
                 { id: 'valve', icon: '🔧', name: 'Valve', desc: 'Flow control', type: 'actuator', unit: '%', role: 'target', category: 'both', events: ['stateChanged'], actions: ['open', 'close', 'setPosition', 'toggle'] },
@@ -2773,7 +3263,7 @@
                 { id: 'temp-sensor', icon: '🌡️', name: 'Αισθητήρας Θερμοκρασίας', desc: 'Μετρά θερμοκρασία', type: 'sensor', unit: '°C', role: 'source', category: 'both', events: ['temperatureChanged'], actions: [] },
                 { id: 'humidity-sensor', icon: '💧', name: 'Αισθητήρας Υγρασίας', desc: 'Μετρά υγρασία', type: 'sensor', unit: '%', role: 'source', category: 'both', events: ['humidityChanged'], actions: [] },
                 { id: 'motion-sensor', icon: '👁️', name: 'Ανιχνευτής Κίνησης', desc: 'Εντοπίζει κίνηση', type: 'sensor', unit: '', role: 'source', category: 'both', events: ['motionDetected', 'motionCleared'], actions: [] },
-                { id: 'plc', icon: '🖥️', name: 'Ελεγκτής PLC', desc: 'Siemens S7-1200', type: 'controller', unit: '', role: 'both', category: 'both', events: ['stateChanged'], actions: ['setOutput'] },
+                { id: 'plc', icon: '🖥️', name: 'Ελεγκτής PLC', desc: 'Siemens S7-1200', type: 'controller', unit: '', role: 'both', category: 'both', events: ['stateChanged', 'OUT1changed', 'OUT2changed', 'OUT3changed', 'OUT4changed'], actions: ['setOutput', 'setIN1', 'setIN2', 'setIN3', 'setIN4'] },
                 { id: 'gateway', icon: '📡', name: 'Πύλη IoT', desc: 'MQTT/Modbus', type: 'gateway', unit: '', role: 'both', category: 'both', events: ['messageReceived'], actions: ['publish'] },
                 { id: 'motor', icon: '⚙️', name: 'Κινητήρας', desc: 'Έλεγχος κίνησης', type: 'actuator', unit: 'RPM', role: 'target', category: 'both', events: ['stateChanged'], actions: ['start', 'stop', 'setSpeed', 'toggle'] },
                 { id: 'valve', icon: '🔧', name: 'Βαλβίδα', desc: 'Έλεγχος ροής', type: 'actuator', unit: '%', role: 'target', category: 'both', events: ['stateChanged'], actions: ['open', 'close', 'setPosition', 'toggle'] },
@@ -3463,7 +3953,7 @@
             document.addEventListener('touchcancel', onTouchEnd);
         }
 
-        function addComponent(compData, x, y, forcedId, forcedTimerConfig) {
+        function addComponent(compData, x, y, forcedId, forcedTimerConfig, forcedPlcScript) {
             let id;
             if (forcedId) {
                 // Restoring a saved component: keep its original instance id so
@@ -3498,6 +3988,15 @@
             // gets its own new default object.
             if (compData.id === 'timer') {
                 component.timerConfig = forcedTimerConfig || getDefaultTimerConfig();
+            }
+
+            // Same idea for PLC's script text: lives on the placed instance
+            // so every PLC on the canvas has fully independent code.
+            // forcedPlcScript restores a saved one on project load; a fresh
+            // PLC (dragged from the library, or from a scenario) starts from
+            // the default example script.
+            if (compData.id === 'plc') {
+                component.plcScript = (forcedPlcScript !== undefined && forcedPlcScript !== null) ? forcedPlcScript : DEFAULT_PLC_SCRIPT;
             }
 
             placedComponents.push(component);
@@ -3569,6 +4068,20 @@
                     </div>
                 </div>` : '';
 
+            // PLC's mini-script editor — same collapsed-behind-a-⚙️-toggle
+            // pattern as Timer's settings above, always available (not just
+            // during simulation) since the script needs writing/wiring
+            // before the user ever presses Start. The small error line
+            // below the textarea is hidden by default and only shown by
+            // updatePlcErrorUI() when the current script fails to compile.
+            const isPlc = component.componentId === 'plc';
+            const plcSettingsHtml = isPlc ?
+                `<button type="button" class="plc-settings-toggle" title="${currentLang === 'en' ? 'PLC script' : 'Script PLC'}">⚙️</button>
+                <div class="plc-settings-panel" style="display:none;">
+                    <textarea class="plc-script-textarea" rows="7" spellcheck="false"></textarea>
+                    <div class="plc-script-error" style="display:none;"></div>
+                </div>` : '';
+
             div.innerHTML = `
                 <button class="component-remove" onclick="event.stopPropagation(); removeComponent('${component.id}')">×</button>
                 <div class="placed-icon">${component.icon}</div>
@@ -3576,6 +4089,7 @@
                 <div class="placed-value">${component.value}${component.unit}</div>
                 ${sliderHtml}
                 ${timerSettingsHtml}
+                ${plcSettingsHtml}
             `;
 
             div.addEventListener('click', function(e) {
@@ -3649,6 +4163,34 @@
                 });
                 unitSelect.addEventListener('change', function() {
                     component.timerConfig.unit = unitSelect.value;
+                });
+            }
+
+            if (isPlc) {
+                const gearBtn = div.querySelector('.plc-settings-toggle');
+                const panel = div.querySelector('.plc-settings-panel');
+                const textarea = div.querySelector('.plc-script-textarea');
+
+                textarea.value = component.plcScript;
+
+                [gearBtn, panel, textarea].forEach(function(el) {
+                    el.addEventListener('mousedown', function(e) { e.stopPropagation(); });
+                    el.addEventListener('click', function(e) { e.stopPropagation(); });
+                    el.addEventListener('touchstart', function(e) { e.stopPropagation(); }, { passive: true });
+                });
+
+                gearBtn.addEventListener('click', function() {
+                    panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+                });
+
+                // Mutates the SAME object stored in placedComponents (not a
+                // copy) and immediately recompiles, so a syntax error shows
+                // up right away instead of waiting for the next scan tick —
+                // matches the "don't crash, show a clear message" requirement
+                // even before the simulation is running.
+                textarea.addEventListener('input', function() {
+                    component.plcScript = textarea.value;
+                    compilePlcScript(component.id);
                 });
             }
 
@@ -3818,6 +4360,10 @@
             // handle rather than leaving it running on a deleted component.
             clearTimerHandle(id);
 
+            // Same idea for a PLC removed mid-scan — stop its scan-cycle
+            // interval rather than leaving it running on a deleted component.
+            clearPlcScanHandle(id);
+
             updateStats();
             updateConnectButtonState();
 
@@ -3976,8 +4522,21 @@
         }
 
         // ==================== CONNECTIONS ====================
+        // A few PLC I/O identifiers (setIN1-4, OUT1changed-4) don't humanize
+        // cleanly through the generic camelCase-splitter below — two
+        // consecutive capitals immediately followed by a digit produce an
+        // awkward "Set I N1" instead of "Set IN1". Small explicit lookup for
+        // just these, same idea as the app's other hand-curated label maps
+        // (e.g. stateLabels in updateComponentVisual()).
+        const PLC_IO_LABELS = {
+            setIN1: 'Set IN1', setIN2: 'Set IN2', setIN3: 'Set IN3', setIN4: 'Set IN4',
+            OUT1changed: 'OUT1 Changed', OUT2changed: 'OUT2 Changed',
+            OUT3changed: 'OUT3 Changed', OUT4changed: 'OUT4 Changed'
+        };
+
         function humanizeIdentifier(str) {
             if (!str) return '';
+            if (PLC_IO_LABELS[str]) return PLC_IO_LABELS[str];
             const spaced = str.replace(/([A-Z])/g, ' $1');
             return spaced.charAt(0).toUpperCase() + spaced.slice(1);
         }
@@ -4043,7 +4602,17 @@
             // target ALWAYS gets the plain single event+action UI, no matter
             // what kind of source is on the other end (boolean-pair, numeric,
             // or plain).
-            const forceSingleForDisplay = !!(targetType && targetType.id === 'display');
+            //
+            // PLC gets the same treatment: its setIN1-4 actions are the same
+            // generic value-sink logic as Display's setValue (see
+            // executeAction()), and need to receive a source's raw value
+            // unconditionally (e.g. Temperature Sensor's reading feeding
+            // IN2 for the script to compare against) rather than being
+            // forced through a threshold. PLC's one other action
+            // ('setOutput') never had a real ON/OFF pairing anyway (there's
+            // no matching "off" action for it in executeAction()'s generic
+            // switch), so nothing is lost by always going single-mode here.
+            const forceSingleForDisplay = !!(targetType && (targetType.id === 'display' || targetType.id === 'plc'));
 
             const pair = (!forceSingleForDisplay && sourceType) ? getEventPairFor(sourceType) : null;
             const numericEvent = (!forceSingleForDisplay && !pair && sourceType) ? getNumericEventFor(sourceType) : null;
@@ -4295,12 +4864,12 @@
             const eventSelect = document.getElementById('eventSelect');
             const targetType = pendingConnection ? pendingConnection.targetType : null;
             // Same rule as refreshConnectionModalFields()'s forceSingleForDisplay:
-            // a Display target never gets a condition, even if the selected
-            // event happens to be numeric (e.g. Humidity Sensor's
+            // a Display or PLC target never gets a condition, even if the
+            // selected event happens to be numeric (e.g. Humidity Sensor's
             // humidityChanged) — it should always forward the value
             // unconditionally.
-            const isDisplayTarget = !!(targetType && targetType.id === 'display');
-            const isNumeric = !isDisplayTarget && NUMERIC_EVENTS.includes(eventSelect.value);
+            const isValueSinkTarget = !!(targetType && (targetType.id === 'display' || targetType.id === 'plc'));
+            const isNumeric = !isValueSinkTarget && NUMERIC_EVENTS.includes(eventSelect.value);
             document.getElementById('conditionGroup').style.display = isNumeric ? 'block' : 'none';
             if (isNumeric) updateConditionLabel();
             updateConnectionSaveButtonState();
@@ -5235,9 +5804,11 @@
                     componentId: c.componentId,
                     x: c.x,
                     y: c.y,
-                    // undefined for every non-Timer component — JSON.stringify
-                    // drops undefined-valued keys, so this is a no-op for them.
-                    timerConfig: c.timerConfig
+                    // undefined for every non-Timer/non-PLC component —
+                    // JSON.stringify drops undefined-valued keys, so this is
+                    // a no-op for them.
+                    timerConfig: c.timerConfig,
+                    plcScript: c.plcScript
                 })),
                 connections: connections.map(conn => ({
                     id: conn.id,
@@ -5396,7 +5967,7 @@
                         project.data.components.forEach(comp => {
                             const compData = componentTypes[currentLang].find(c => c.id === comp.componentId);
                             if (compData) {
-                                addComponent(compData, comp.x, comp.y, comp.id, comp.timerConfig);
+                                addComponent(compData, comp.x, comp.y, comp.id, comp.timerConfig, comp.plcScript);
                             }
                         });
                     }
