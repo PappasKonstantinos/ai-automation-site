@@ -49,6 +49,17 @@
   var ecg = document.querySelector('.pulse canvas'), e = ecg && ecg.getContext('2d');
   var W, H, D, base, traces = [], sparks = [], last = 0, next = 0, head = 0, boost = 0;
 
+  var step = 28;
+  function route(x, y, dir) {
+    var p = [[x, y]], len = 0;
+    for (var k = 0; k < 3 + Math.random() * 3; k++) {
+      var l = step * (2 + Math.floor(Math.random() * 5)), a = dir * Math.PI / 4;
+      var q = dir % 2 ? l * Math.SQRT1_2 : l;
+      x += Math.cos(a) * q; y += Math.sin(a) * q; len += q; p.push([x, y]);
+      dir = (dir + (Math.random() < .5 ? 1 : 7)) % 8;
+    }
+    return { p: p, len: len };
+  }
   function build() {
     D = Math.min(devicePixelRatio || 1, 2);
     W = innerWidth; H = innerHeight;
@@ -57,17 +68,11 @@
     base.width = bg.width; base.height = bg.height;
     var b = base.getContext('2d'); b.scale(D, D);
     traces = []; sparks = [];
-    var step = 28, n = Math.round(W * H / 26000);
+    var n = Math.round(W * H / 26000);
     for (var i = 0; i < n; i++) {
       var x = Math.round(Math.random() * W / step) * step, y = Math.round(Math.random() * H / step) * step;
-      var dir = Math.floor(Math.random() * 4) * 2, p = [[x, y]], len = 0;
-      for (var k = 0; k < 3 + Math.random() * 3; k++) {
-        var l = step * (2 + Math.floor(Math.random() * 5)), a = dir * Math.PI / 4;
-        var q = dir % 2 ? l * Math.SQRT1_2 : l;
-        x += Math.cos(a) * q; y += Math.sin(a) * q; len += q; p.push([x, y]);
-        dir = (dir + (Math.random() < .5 ? 1 : 7)) % 8;
-      }
-      traces.push({ p: p, len: len });
+      var tr = route(x, y, Math.floor(Math.random() * 4) * 2), p = tr.p;
+      traces.push(tr);
       b.strokeStyle = 'rgba(56,189,248,.17)'; b.lineWidth = 1.5; b.beginPath();
       p.forEach(function (v, z) { z ? b.lineTo(v[0], v[1]) : b.moveTo(v[0], v[1]); }); b.stroke();
       [p[0], p[p.length - 1]].forEach(function (v) {
@@ -102,6 +107,11 @@
     if (traces.length) sparks.push({ t: traces[Math.floor(Math.random() * traces.length)], d: 0, c: rgb || '125,211,252' });
   }
   function surge(rgb) { if (still) return; boost = 1; head = Math.min(head, 0); for (var i = 0; i < traces.length * .7; i++) setTimeout(spark, Math.random() * 700, rgb); }
+  // Κλικ στο φόντο: φεύγει ρεύμα από εκείνο το σημείο
+  addEventListener('click', function (ev) {
+    if (still || ev.target.closest('a,button,.hmi,.demo,.rig,.cookie')) return;
+    for (var i = 0; i < 8; i++) sparks.push({ t: route(ev.clientX, ev.clientY, i), d: 0, c: i % 2 ? '125,211,252' : '61,220,138' });
+  });
   function beat(dt) {
     var w = ecg.clientWidth, h = ecg.clientHeight, k = h / 120, m = w / 2, y = 60 * k;
     var p = [[0, y]];
@@ -155,6 +165,86 @@
     };
     btns.forEach(function (b) { b.onclick = function () { pick(b); }; });
     pick(btns[0]);
+  }
+
+  function two(el, en) { return '<span class="el" lang="el">' + el + '</span><span class="en" lang="en">' + en + '</span>'; }
+
+  // Κάρτα με σφραγίδες
+  var pass = document.querySelector('.pass');
+  if (pass) pass.onclick = function () {
+    var n = pass.dataset.n = (+pass.dataset.n + 1) % 7;
+    pass.querySelectorAll('i').forEach(function (s, i) { s.classList.toggle('f', i < n); });
+    pass.classList.toggle('gift', n === 6);
+    pass.querySelector('.count').innerHTML = n === 6 ? two('Ήρθε το δώρο! Πάτα για νέα κάρτα.', 'The gift is here! Tap for a new card.')
+      : n === 0 ? two('Νέα κάρτα. Πάτα για την πρώτη σφραγίδα.', 'New card. Tap for the first stamp.')
+      : two(n + ' από 6 σφραγίδες. Πάτα για την επόμενη.', n + ' of 6 stamps. Tap for the next one.');
+    if (n === 6) surge('233,230,168');
+  };
+
+  // Παιχνίδι: βρες τη βλάβη
+  var rig = document.querySelector('.rig');
+  if (rig) {
+    var parts = JSON.parse(document.getElementById('parts').textContent);
+    var cells = rig.querySelectorAll('.chain li'), hint = rig.querySelector('.hint'), again = rig.querySelector('.new');
+    var fault = -1, lo, hi, checks, asked;
+    var msg = function (el, en) { rig.querySelector('.msg').innerHTML = '<span>' + two(el, en) + '</span>'; };
+    var idle = function () {
+      again.innerHTML = two('Χάλασέ την', 'Break it');
+      msg('Όλα δουλεύουν. Το ρεύμα περνά από έξι εξαρτήματα, το ένα μετά το άλλο.', 'Everything works. The current passes through six parts, one after the other.');
+      cells.forEach(function (c) { c.className = 'live'; });
+    };
+    var wires = function () {
+      cells.forEach(function (c, i) {
+        c.classList.toggle('live', i <= lo);
+        c.classList.toggle('dead', i > hi);
+      });
+    };
+    again.onclick = function () {
+      var f; do { f = Math.floor(Math.random() * 6); } while (f === fault);
+      fault = f; lo = 0; hi = 5; checks = 0; asked = false;
+      rig.dataset.state = 'down'; hint.hidden = false;
+      cells.forEach(function (c) { c.className = ''; c.querySelector('.read').innerHTML = two('Πάτα για έλεγχο', 'Tap to check'); c.querySelector('button').disabled = false; });
+      msg('Η ταινία σταμάτησε. Πάτα ένα εξάρτημα για να δεις αν περνά ρεύμα.', 'The belt has stopped. Tap a part to see if current gets through.');
+      cells[0].querySelector('button').focus({ preventScroll: true });
+    };
+    hint.onclick = function () {
+      var m = (lo + hi) >> 1; asked = true;
+      cells.forEach(function (c, i) { c.classList.toggle('tip', i === m); });
+      if (lo === hi) msg('Έμεινε μόνο ένα ύποπτο: ' + parts[m][0] + '.', 'Only one suspect is left: ' + parts[m][1] + '.');
+      else msg('Έλεγξε: ' + parts[m][0] + '. Είναι στη μέση των υπόπτων, οπότε βγάζει τους περισσότερους από τη λίστα.', 'Check: ' + parts[m][1] + '. It sits in the middle of the suspects, so it rules out the most.');
+    };
+    cells.forEach(function (c, i) {
+      c.querySelector('button').onclick = function () {
+        if (rig.dataset.state !== 'down' || c.classList.contains('ok') || c.classList.contains('none')) return;
+        var read = c.querySelector('.read'); checks++;
+        cells.forEach(function (x) { x.classList.remove('tip'); });
+        if (i < fault) {
+          lo = Math.max(lo, i + 1); c.classList.add('ok'); read.innerHTML = two('Περνά ρεύμα', 'Current passes');
+          msg('Εδώ όλα καλά. Η βλάβη είναι πιο κάτω στη σειρά.', 'All good here. The fault is further along.');
+        } else if (i > fault) {
+          hi = Math.min(hi, i - 1); c.classList.add('none'); read.innerHTML = two('Δεν φτάνει ρεύμα', 'No current arrives');
+          msg('Εδώ δεν φτάνει καν ρεύμα. Η βλάβη είναι πιο πριν στη σειρά.', 'No current even gets here. The fault is earlier in the line.');
+        } else {
+          c.className = 'bad'; read.innerHTML = two('Εδώ είναι η βλάβη', 'Here is the fault');
+          rig.dataset.state = 'fixed'; hint.hidden = true;
+          cells.forEach(function (x) {
+            x.querySelector('button').disabled = true;
+            x.classList.remove('dead'); x.classList.add('live');
+            if (!/ok|none|bad/.test(x.className)) x.querySelector('.read').innerHTML = '';
+          });
+          var el = checks === 1 ? 'Τη βρήκες με τον πρώτο έλεγχο.' : 'Τη βρήκες σε ' + checks + ' ελέγχους.';
+          var en = checks === 1 ? 'You found it on the first check.' : 'You found it in ' + checks + ' checks.';
+          if (checks > 3) { el += ' Ξεκίνα από τη μέση και φτάνουν τρεις.'; en += ' Start in the middle and three are enough.'; }
+          else if (checks > 1 && !asked) { el += ' Σκέφτεσαι σαν συντηρητής.'; en += ' You think like a maintenance technician.'; }
+          msg(parts[i][2] + ' Επισκευάστηκε και η ταινία ξεκίνησε. ' + el, parts[i][3] + ' It has been repaired and the belt is running. ' + en);
+          again.innerHTML = two('Άλλη βλάβη', 'Another fault');
+          surge('61,220,138'); again.focus({ preventScroll: true });
+          return;
+        }
+        wires();
+      };
+    });
+    idle();
   }
 
   // Διάγραμμα ladder: εκκίνηση, στοπ, αυτοσυγκράτηση και χρονικό 3 s
