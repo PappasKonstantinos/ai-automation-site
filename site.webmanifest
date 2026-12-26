@@ -5,8 +5,8 @@
   "start_url": "https://www.ai-automation.gr/",
   "scope": "https://www.ai-automation.gr/",
   "display": "standalone",
-  "background_color": "#d2d6d3",
-  "theme_color": "#d2d6d3",
+  "background_color": "#0f172a",
+  "theme_color": "#38bdf8",
   "orientation": "portrait-primary",
   "icons": [
     {

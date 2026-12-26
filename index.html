@@ -4,17 +4,17 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="google-site-verification" content="_-Vbe4zQqHlFw-Jx0Y3Z_wWinuX-ktLIo7yhOEAmKpY">
-<title>AI-Automation.gr | Αυτοματισμοί, από το PLC ως το κινητό</title>
+<title>AI-Automation.gr | Αυτοματισμοί με AI, από το PLC ως το κινητό</title>
 <meta name="description" content="Έργα και εμπειρία στον αυτοματισμό: PLC, SCADA, βιομηχανικά δεδομένα και εφαρμογές web, από τον Κωνσταντίνο Παππά.">
 <link rel="canonical" href="https://www.ai-automation.gr/">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
-<meta name="theme-color" content="#d2d6d3">
+<meta name="theme-color" content="#0f172a">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="AI-Automation.gr">
-<meta property="og:title" content="AI-Automation.gr | Αυτοματισμοί, από το PLC ως το κινητό">
+<meta property="og:title" content="AI-Automation.gr | Αυτοματισμοί με AI, από το PLC ως το κινητό">
 <meta property="og:description" content="Έργα και εμπειρία στον αυτοματισμό: PLC, SCADA, βιομηχανικά δεδομένα και εφαρμογές web, από τον Κωνσταντίνο Παππά.">
 <meta property="og:url" content="https://www.ai-automation.gr/">
 <meta property="og:image" content="https://www.ai-automation.gr/og-image.jpg">
@@ -29,9 +29,10 @@ if(!l)l=/^el/i.test(navigator.language||'')?'el':'en';document.documentElement.l
 </script>
 <link rel="stylesheet" href="/site.css">
 </head>
-<body data-title-en="AI-Automation.gr | Automation, from the PLC to the phone">
+<body data-title-en="AI-Automation.gr | Automation with AI, from the PLC to the phone">
+<canvas id="circuit" aria-hidden="true"></canvas>
 <header class="wrap top">
-<a class="brand" href="/"><svg viewBox="60 10 80 100" aria-hidden="true" fill="none" stroke="#00588a" stroke-linecap="round" stroke-linejoin="round"><path d="M70 100 100 20l30 80" stroke-width="10"/><path d="M80 75h40" stroke-width="8"/></svg>AI-Automation</a>
+<a class="brand" href="/"><svg viewBox="28 12 144 94" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M70 100 100 20l30 80" stroke="#38bdf8" stroke-width="8"/><path d="M80 75h40" stroke="#0ea5e9" stroke-width="6"/><g fill="#7dd3fc" stroke="none"><circle cx="100" cy="20" r="5"/><circle cx="80" cy="75" r="4"/><circle cx="120" cy="75" r="4"/><circle cx="70" cy="100" r="4"/><circle cx="130" cy="100" r="4"/></g><path d="M30 60h40l10-10 10 20 10-25 10 25 10-20 10 10h40" stroke="#7dd3fc" stroke-width="3.5"/></svg>AI-Automation</a>
 <nav aria-label="Menu">
 <a href="/erga"><span class="el" lang="el">Έργα</span><span class="en" lang="en">Projects</span></a>
 <a href="/iot-simulator">IoT Simulator</a>
@@ -39,9 +40,10 @@ if(!l)l=/^el/i.test(navigator.language||'')?'el':'en';document.documentElement.l
 <div class="lang"><button type="button" data-lang="el" aria-label="Ελληνικά">ΕΛ</button><button type="button" data-lang="en" aria-label="English">EN</button></div>
 </header>
 <main>
+<div class="pulse" aria-hidden="true"><canvas></canvas><svg viewBox="0 0 200 120" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M70 100 100 20l30 80" stroke="#38bdf8" stroke-width="8"/><path d="M80 75h40" stroke="#0ea5e9" stroke-width="6"/><g fill="#7dd3fc" stroke="none"><circle cx="100" cy="20" r="5"/><circle cx="80" cy="75" r="4"/><circle cx="120" cy="75" r="4"/><circle cx="70" cy="100" r="4"/><circle cx="130" cy="100" r="4"/></g></svg></div>
 <section class="wrap hero">
 <div>
-<h1 class="el" lang="el">Αυτοματισμοί, από το PLC ως το κινητό</h1><h1 class="en" lang="en">Automation, from the PLC to the phone</h1>
+<h1 class="el" lang="el">Αυτοματισμοί με&nbsp;AI, από το PLC ως το κινητό</h1><h1 class="en" lang="en">Automation with AI, from the PLC to the phone</h1>
 <p class="el" lang="el">Είμαι ο Κωνσταντίνος Παππάς, μηχανικός αυτοματισμού. Εδώ δείχνω όσα φτιάχνω: εργαλεία για μηχανές και συντηρητές, αλλά και εφαρμογές για ένα πραγματικό μαγαζί.</p><p class="en" lang="en">I’m Konstantinos Pappas, an automation engineer. This is where I show what I build: tools for machines and maintenance crews, and apps for a real shop.</p>
 </div>
 <div class="hmi">
@@ -65,6 +67,20 @@ if(!l)l=/^el/i.test(navigator.language||'')?'el':'en';document.documentElement.l
 <p class="say" aria-live="polite"><span data-k="idle"><span class="el" lang="el">Πάτα Εκκίνηση και δες πού περνά το ρεύμα.</span><span class="en" lang="en">Press Start and see where the current flows.</span></span><span data-k="motor" hidden><span class="el" lang="el">Άφησες το κουμπί, αλλά ο κινητήρας κρατά μόνος του την επαφή κλειστή. Το χρονικό μετρά.</span><span class="en" lang="en">You released the button, but the motor holds its own contact closed. The timer is counting.</span></span><span data-k="lamp" hidden><span class="el" lang="el">Πέρασαν 3 δευτερόλεπτα και άναψε η λυχνία. Το Στοπ τα κόβει όλα.</span><span class="en" lang="en">Three seconds have passed and the lamp is on. Stop cuts everything.</span></span></p>
 </div>
 </section>
+<section class="ai"><div class="wrap">
+<h2 class="el" lang="el">Το AI δίπλα στον τεχνικό</h2><h2 class="en" lang="en">AI next to the technician</h2>
+<p class="el lead" lang="el">Περιγράφεις τη βλάβη όπως θα την έλεγες στο τηλέφωνο. Το AI βρίσκει τι μοιάζει πιο πιθανό και λέει τι να ελέγξεις πρώτα. Τον έλεγχο τον κάνει ο άνθρωπος.</p><p class="en lead" lang="en">Describe the fault the way you would on the phone. The AI finds what looks most likely and says what to check first. A person does the checking.</p>
+<div class="demo">
+<h3 class="el" lang="el">Διάλεξε μια βλάβη</h3><h3 class="en" lang="en">Pick a fault</h3>
+<div class="asks"><button type="button" data-i="0" aria-pressed="true"><span class="el" lang="el">patao start kai den ginetai tipota</span><span class="en" lang="en">I press Start and nothing happens</span></button><button type="button" data-i="1" aria-pressed="false"><span class="el" lang="el">Κόβει λάθος μήκος</span><span class="en" lang="en">It cuts the wrong length</span></button><button type="button" data-i="2" aria-pressed="false"><span class="el" lang="el">Η οθόνη δεν βλέπει το PLC</span><span class="en" lang="en">The screen can’t see the PLC</span></button></div>
+<div class="net lit" aria-live="polite">
+<div class="sym"></div>
+<svg viewBox="0 0 190 240" preserveAspectRatio="none" aria-hidden="true"><path d="M8 120C95 120 85 40 182 40"/><path class="hot" pathLength="1" d="M8 120C95 120 85 40 182 40"/><path d="M8 120C95 120 85 120 182 120"/><path class="hot" pathLength="1" d="M8 120C95 120 85 120 182 120"/><path d="M8 120C95 120 85 200 182 200"/><path class="hot" pathLength="1" d="M8 120C95 120 85 200 182 200"/></svg>
+<ol></ol>
+</div>
+<p class="el note" lang="el">Παράδειγμα με έτοιμες απαντήσεις. Το πραγματικό πρόγραμμα είναι το <a href="/erga#service-assistant">Service Assistant</a> και τρέχει χωρίς internet.</p><p class="en note" lang="en">An example with prepared answers. The real program is <a href="/erga#service-assistant">Service Assistant</a>, and it runs without internet.</p>
+</div>
+</div></section>
 <section class="oli"><div class="wrap">
 <div>
 <h2 class="el" lang="el">Μια κάρτα επιβράβευσης που δεν χάνεται</h2><h2 class="en" lang="en">A reward card you can’t lose</h2>
@@ -78,7 +94,7 @@ if(!l)l=/^el/i.test(navigator.language||'')?'el':'en';document.documentElement.l
 <section class="sec"><div class="wrap">
 <h2 class="el" lang="el">Τι άλλο υπάρχει στον πάγκο</h2><h2 class="en" lang="en">What else is on the bench</h2>
 <ul class="rows">
-<li><h3><a href="/erga#klirosi"><span class="el" lang="el">Κλήρωση με QR</span><span class="en" lang="en">QR prize draw</span></a></h3><div><span class="el" lang="el">Συμμετοχή από το κινητό και κλήρωση στη μεγάλη οθόνη, για το Oli Essence.</span><span class="en" lang="en">Entry by phone and a draw on the big screen, for Oli Essence.</span></div><div class="state run"><span class="el" lang="el">Σε λειτουργία</span><span class="en" lang="en">Running</span></div></li><li><h3><a href="/erga#iot-simulator"><span class="el" lang="el">IoT Simulator</span><span class="en" lang="en">IoT Simulator</span></a></h3><div><span class="el" lang="el">Στήνεις έναν αυτοματισμό στον browser και τον βλέπεις να δουλεύει.</span><span class="en" lang="en">Set up an automation in the browser and watch it work.</span></div><div class="state run"><span class="el" lang="el">Σε λειτουργία</span><span class="en" lang="en">Running</span></div></li><li><h3><a href="/erga#service-assistant"><span class="el" lang="el">Service Assistant</span><span class="en" lang="en">Service Assistant</span></a></h3><div><span class="el" lang="el">Οδηγεί τον τεχνικό στη βλάβη βήμα-βήμα, χωρίς internet.</span><span class="en" lang="en">Guides a technician to the fault step by step, with no internet.</span></div><div class="state test"><span class="el" lang="el">Σε δοκιμή</span><span class="en" lang="en">In testing</span></div></li><li><h3><a href="/erga#warehouse"><span class="el" lang="el">Αποθήκη για μικρές επιχειρήσεις</span><span class="en" lang="en">Warehouse for small businesses</span></a></h3><div><span class="el" lang="el">Απόθεμα, συνταγές και αναφορές, με κατηγορίες που ορίζει ο χρήστης.</span><span class="en" lang="en">Stock, recipes and reports, with categories the user defines.</span></div><div class="state test"><span class="el" lang="el">Σε δοκιμή</span><span class="en" lang="en">In testing</span></div></li><li><h3><a href="/erga#hmi"><span class="el" lang="el">HMI για παλιές και νέες μηχανές</span><span class="en" lang="en">HMI for old and new machines</span></a></h3><div><span class="el" lang="el">Μία οθόνη χειρισμού για PLC διαφορετικής ηλικίας και μάρκας.</span><span class="en" lang="en">One operator screen for PLCs of different ages and makes.</span></div><div class="state dev"><span class="el" lang="el">Σε εξέλιξη</span><span class="en" lang="en">In development</span></div></li><li><h3><a href="/erga#dumpanalyzer"><span class="el" lang="el">DumpAnalyzer</span><span class="en" lang="en">DumpAnalyzer</span></a></h3><div><span class="el" lang="el">Βρίσκει γιατί κόλλησε ένας υπολογιστής με Windows.</span><span class="en" lang="en">Finds out why a Windows computer crashed.</span></div><div class="state dev"><span class="el" lang="el">Σε εξέλιξη</span><span class="en" lang="en">In development</span></div></li>
+<li><h3><a href="/erga#klirosi"><span class="el" lang="el">Κλήρωση με QR</span><span class="en" lang="en">QR prize draw</span></a></h3><div><span class="el" lang="el">Συμμετοχή από το κινητό και κλήρωση στη μεγάλη οθόνη, για το Oli Essence.</span><span class="en" lang="en">Entry by phone and a draw on the big screen, for Oli Essence.</span></div><div class="state run"><span class="el" lang="el">Σε λειτουργία</span><span class="en" lang="en">Running</span></div></li><li><h3><a href="/erga#iot-simulator"><span class="el" lang="el">IoT Simulator</span><span class="en" lang="en">IoT Simulator</span></a></h3><div><span class="el" lang="el">Στήνεις έναν αυτοματισμό στον browser και τον βλέπεις να δουλεύει.</span><span class="en" lang="en">Set up an automation in the browser and watch it work.</span></div><div class="state run"><span class="el" lang="el">Σε λειτουργία</span><span class="en" lang="en">Running</span></div></li><li><h3><a href="/erga#warehouse"><span class="el" lang="el">Αποθήκη για μικρές επιχειρήσεις</span><span class="en" lang="en">Warehouse for small businesses</span></a></h3><div><span class="el" lang="el">Απόθεμα, συνταγές και αναφορές, με κατηγορίες που ορίζει ο χρήστης.</span><span class="en" lang="en">Stock, recipes and reports, with categories the user defines.</span></div><div class="state run"><span class="el" lang="el">Σε λειτουργία</span><span class="en" lang="en">Running</span></div></li><li><h3><a href="/erga#service-assistant"><span class="el" lang="el">Service Assistant</span><span class="en" lang="en">Service Assistant</span></a></h3><div><span class="el" lang="el">Οδηγεί τον τεχνικό στη βλάβη βήμα-βήμα, χωρίς internet.</span><span class="en" lang="en">Guides a technician to the fault step by step, with no internet.</span></div><div class="state test"><span class="el" lang="el">Σε δοκιμή</span><span class="en" lang="en">In testing</span></div></li><li><h3><a href="/erga#hmi"><span class="el" lang="el">HMI για παλιές και νέες μηχανές</span><span class="en" lang="en">HMI for old and new machines</span></a></h3><div><span class="el" lang="el">Μία οθόνη χειρισμού για PLC διαφορετικής ηλικίας και μάρκας.</span><span class="en" lang="en">One operator screen for PLCs of different ages and makes.</span></div><div class="state dev"><span class="el" lang="el">Σε εξέλιξη</span><span class="en" lang="en">In development</span></div></li><li><h3><a href="/erga#dumpanalyzer"><span class="el" lang="el">DumpAnalyzer</span><span class="en" lang="en">DumpAnalyzer</span></a></h3><div><span class="el" lang="el">Βρίσκει γιατί κόλλησε ένας υπολογιστής με Windows.</span><span class="en" lang="en">Finds out why a Windows computer crashed.</span></div><div class="state dev"><span class="el" lang="el">Σε εξέλιξη</span><span class="en" lang="en">In development</span></div></li>
 </ul>
 </div></section>
 <section class="know"><div class="wrap">
@@ -94,6 +110,7 @@ if(!l)l=/^el/i.test(navigator.language||'')?'el':'en';document.documentElement.l
 <h2 class="el" lang="el">Έχεις μια ερώτηση ή μια ιδέα;</h2><h2 class="en" lang="en">Got a question or an idea?</h2>
 <a class="mail" href="mailto:info@ai-automation.gr">info@ai-automation.gr</a>
 </div></section>
+<script type="application/json" id="asks">[[["Μήπως έμεινε πατημένο το κουμπί έκτακτης ανάγκης;", "Is the emergency stop still pressed?"], ["Είναι κλειστές οι πόρτες ασφαλείας;", "Are the safety doors closed?"], ["Είναι ο διακόπτης στο αυτόματο;", "Is the selector switch on automatic?"]], [["Γλιστρά ο τροχός μέτρησης πάνω στο υλικό;", "Is the measuring wheel slipping on the material?"], ["Είναι καθαρός και σφιχτός ο encoder;", "Is the encoder clean and tight?"], ["Άλλαξε η βαθμονόμηση;", "Has the calibration changed?"]], [["Έχει τάση το PLC και είναι σε RUN;", "Does the PLC have power, and is it in RUN?"], ["Ανάβει το λαμπάκι στη θύρα δικτύου;", "Is the light on at the network port?"], ["Έχουν μείνει ίδιες οι διευθύνσεις IP;", "Are the IP addresses unchanged?"]]]</script>
 </main>
 <div class="wrap">
 <footer>

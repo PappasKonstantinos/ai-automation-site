@@ -51,6 +51,10 @@
             color: #06b6d4;
         }
 
+        .home-link {
+            text-decoration: none;
+        }
+
         .logo-icon {
             font-size: 28px;
         }
@@ -1660,6 +1664,10 @@
 <body>
     <!-- Header -->
     <div class="header">
+        <a class="btn btn-dark home-link" href="/">
+            <span class="btn-icon">←</span>
+            <span id="homeText">Home</span>
+        </a>
         <div class="logo">
             <span class="logo-icon">⚡</span>
             <span id="headerTitle">IoT Builder</span>
@@ -4025,6 +4033,7 @@
             
             document.getElementById('headerTitle').textContent = t.headerTitle;
             document.getElementById('langText').textContent = t.langText;
+            document.getElementById('homeText').textContent = currentLang === 'gr' ? 'Αρχική' : 'Home';
             document.getElementById('authBtnText').textContent = t.authBtnText;
             if (document.getElementById('logoutText')) document.getElementById('logoutText').textContent = t.logoutText;
             document.getElementById('componentsTitle').textContent = t.componentsTitle;
