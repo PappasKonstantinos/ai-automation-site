@@ -1,706 +1,112 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="el">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="google-site-verification" content="_-Vbe4zQqHlFw-Jx0Y3Z_wWinuX-ktLIo7yhOEAmKpY" />
-
-  <title>Industrial Automation Solutions in Greece | AI-Automation</title>
-  <meta name="description" content="Industrial automation, PLC, SCADA and AI-driven solutions for modern industry in Greece." />
-  <meta name="author" content="AI-Automation.gr" />
-  <meta name="robots" content="index, follow" />
-  <meta name="language" content="English, Greek" />
-  <meta name="geo.region" content="GR" />
-  <meta name="geo.placename" content="Greece" />
-
-  <!-- Canonical -->
-  <link rel="canonical" href="https://www.ai-automation.gr/" />
-
-  <!-- Hreflang / Multilingual -->
-  <link rel="alternate" hreflang="en" href="https://www.ai-automation.gr/" />
-  <link rel="alternate" hreflang="el" href="https://www.ai-automation.gr/" />
-  <link rel="alternate" hreflang="x-default" href="https://www.ai-automation.gr/" />
-
-  <!-- Favicons -->
-  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
-  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
-  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-  <link rel="manifest" href="/manifest.json" />
-  <meta name="theme-color" content="#38bdf8" />
-
-  <!-- Open Graph / Facebook -->
-  <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="AI-Automation.gr" />
-  <meta property="og:title" content="Industrial Automation Solutions in Greece | AI-Automation" />
-  <meta property="og:description" content="PLC, SCADA and AI-powered industrial automation solutions in Greece." />
-  <meta property="og:url" content="https://www.ai-automation.gr/" />
-  <meta property="og:image" content="https://www.ai-automation.gr/og-image.jpg" />
-  <meta property="og:locale" content="en_US" />
-  <meta property="og:locale:alternate" content="el_GR" />
-
-  <!-- Twitter -->
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Industrial Automation Solutions in Greece | AI-Automation" />
-  <meta name="twitter:description" content="PLC, SCADA and AI-powered industrial automation solutions in Greece." />
-  <meta name="twitter:url" content="https://www.ai-automation.gr/" />
-  <meta name="twitter:image" content="https://www.ai-automation.gr/og-image.jpg" />
-
-  <!-- Google Tag (gtag.js) -->
-  <script async src="https://www.googletagmanager.com/gtag/js?id=G-F1CTEBT5VK"></script>
-  <script>
-    window.dataLayer = window.dataLayer || [];
-    function gtag(){dataLayer.push(arguments);}
-    gtag('js', new Date());
-    gtag('config', 'G-F1CTEBT5VK');
-  </script>
-
-  <!-- Structured Data (JSON-LD) -->
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "Organization",
-    "name": "AI-Automation.gr",
-    "url": "https://www.ai-automation.gr",
-    "logo": "https://www.ai-automation.gr/logo.png",
-    "email": "info@ai-automation.gr",
-    "sameAs": [
-      "https://pappaskonstantinos.github.io/"
-    ]
-  }
-  </script>
-  
-  <style>
-    /* GENERAL STYLING */
-    * {
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
-    }
-
-    body {
-      font-family: "Arial", sans-serif;
-      background: #0f172a url('https://www.transparenttextures.com/patterns/metal.png') repeat;
-      color: #e5e7eb;
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-    }
-
-    .container {
-      max-width: 800px;
-      width: 100%;
-      animation: fadeIn 1s ease-in;
-      position: relative;
-    }
-
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(20px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
-    /* LANGUAGE TOGGLE - FOOTER POSITION */
-    .lang-toggle {
-      display: flex;
-      gap: 5px;
-      background: rgba(2, 6, 23, 0.9);
-      padding: 8px 12px;
-      border-radius: 25px;
-      border: 2px solid #334155;
-      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
-      margin-bottom: 20px;
-      width: fit-content;
-      margin-left: auto;
-      margin-right: auto;
-    }
-
-    .lang-btn {
-      background: transparent;
-      border: none;
-      color: #94a3b8;
-      font-size: 0.9em;
-      font-weight: bold;
-      cursor: pointer;
-      padding: 6px 12px;
-      border-radius: 15px;
-      transition: all 0.3s ease;
-    }
-
-    .lang-btn:hover {
-      color: #38bdf8;
-    }
-
-    .lang-btn.active {
-      background: linear-gradient(135deg, #0ea5e9, #38bdf8);
-      color: #0f172a;
-    }
-
-    /* LOGO / BRAND */
-    .logo {
-      text-align: center;
-      margin-bottom: 60px;
-      margin-top: 60px;
-    }
-
-    .logo h1 {
-      font-size: 3.5em;
-      color: #38bdf8;
-      margin-bottom: 10px;
-      letter-spacing: 2px;
-      text-shadow: 0 0 20px rgba(56, 189, 248, 0.3);
-    }
-
-    .logo .domain {
-      color: #94a3b8;
-      font-size: 1.2em;
-      font-weight: normal;
-    }
-
-    /* COMING SOON BADGE */
-    .badge {
-      display: inline-block;
-      background: linear-gradient(135deg, #0ea5e9, #38bdf8);
-      color: #0f172a;
-      padding: 10px 30px;
-      border-radius: 50px;
-      font-weight: bold;
-      font-size: 1.1em;
-      margin-bottom: 40px;
-      box-shadow: 0 4px 15px rgba(56, 189, 248, 0.4);
-    }
-
-    .center {
-      text-align: center;
-    }
-
-    /* CARDS */
-    .card {
-      background: rgba(2, 6, 23, 0.8);
-      backdrop-filter: blur(10px);
-      padding: 40px;
-      border-radius: 16px;
-      margin-bottom: 30px;
-      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
-      border: 1px solid rgba(56, 189, 248, 0.1);
-      transition: all 0.3s ease;
-    }
-
-    .card:hover {
-      transform: translateY(-5px);
-      box-shadow: 0 12px 40px rgba(56, 189, 248, 0.2);
-      border-color: rgba(56, 189, 248, 0.3);
-    }
-
-    .card h2 {
-      color: #38bdf8;
-      font-size: 2em;
-      margin-bottom: 20px;
-    }
-
-    .card p {
-      line-height: 1.8;
-      font-size: 1.1em;
-      color: #cbd5e1;
-    }
-
-    /* SERVICES GRID */
-    .services {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-      gap: 20px;
-      margin-top: 30px;
-    }
-
-    .service-item {
-      background: #1e293b;
-      padding: 25px;
-      border-radius: 12px;
-      text-align: center;
-      transition: all 0.3s ease;
-      border: 1px solid transparent;
-    }
-
-    .service-item:hover {
-      background: #334155;
-      border-color: #38bdf8;
-      transform: scale(1.05);
-    }
-
-    .service-item .icon {
-      font-size: 2.5em;
-      margin-bottom: 15px;
-    }
-
-    .service-item strong {
-      display: block;
-      color: #38bdf8;
-      margin-bottom: 10px;
-      font-size: 1.1em;
-    }
-
-    .service-item span {
-      color: #94a3b8;
-      font-size: 0.9em;
-    }
-
-    /* CONTACT FORM */
-    .contact-form {
-      margin-top: 30px;
-    }
-
-    .form-group {
-      margin-bottom: 20px;
-    }
-
-    .form-group label {
-      display: block;
-      color: #38bdf8;
-      margin-bottom: 8px;
-      font-weight: bold;
-    }
-
-    .form-group input,
-    .form-group textarea {
-      width: 100%;
-      padding: 15px;
-      background: #1e293b;
-      border: 2px solid #334155;
-      border-radius: 8px;
-      color: #e5e7eb;
-      font-size: 1em;
-      transition: all 0.3s ease;
-    }
-
-    .form-group input:focus,
-    .form-group textarea:focus {
-      outline: none;
-      border-color: #38bdf8;
-      box-shadow: 0 0 10px rgba(56, 189, 248, 0.2);
-    }
-
-    .form-group textarea {
-      resize: vertical;
-      min-height: 120px;
-    }
-
-    .submit-btn {
-      background: linear-gradient(135deg, #0ea5e9, #38bdf8);
-      color: #0f172a;
-      padding: 15px 40px;
-      border: none;
-      border-radius: 8px;
-      font-size: 1.1em;
-      font-weight: bold;
-      cursor: pointer;
-      transition: all 0.3s ease;
-      width: 100%;
-    }
-
-    .submit-btn:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 8px 20px rgba(56, 189, 248, 0.4);
-    }
-
-    .submit-btn:active {
-      transform: translateY(0);
-    }
-
-    /* FOOTER */
-    .footer {
-      text-align: center;
-      margin-top: 40px;
-      padding-top: 30px;
-      border-top: 1px solid #334155;
-      color: #64748b;
-    }
-
-    .footer a {
-      color: #38bdf8;
-      text-decoration: none;
-      transition: color 0.3s ease;
-    }
-
-    .footer a:hover {
-      color: #0ea5e9;
-    }
-
-    /* SOCIAL LINKS */
-    .social-links {
-      display: flex;
-      justify-content: center;
-      gap: 20px;
-      margin: 20px 0;
-    }
-
-    .social-links a {
-      background: #1e293b;
-      color: #38bdf8;
-      width: 50px;
-      height: 50px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      border-radius: 50%;
-      font-size: 1.5em;
-      transition: all 0.3s ease;
-      text-decoration: none;
-    }
-
-    .social-links a:hover {
-      background: #38bdf8;
-      color: #0f172a;
-      transform: scale(1.1);
-    }
-
-    /* SUCCESS MESSAGE */
-    .success-message {
-      display: none;
-      background: #10b981;
-      color: white;
-      padding: 15px;
-      border-radius: 8px;
-      margin-top: 20px;
-      text-align: center;
-    }
-
-    /* LANGUAGE CONTENT SWITCHING */
-    /* Default: show English, hide Greek */
-    html:not([lang="el"]) [lang="el"] { display: none !important; }
-    html:not([lang="el"]) [lang="en"] { display: block !important; }
-    
-    /* When Greek: hide English, show Greek */
-    html[lang="el"] [lang="en"] { display: none !important; }
-    html[lang="el"] [lang="el"] { display: block !important; }
-
-    /* LANGUAGE TOGGLE - ALWAYS VISIBLE! */
-    .lang-toggle {
-      display: flex !important;
-    }
-    
-    .lang-btn {
-      display: inline-block !important;
-    }
-
-    /* RESPONSIVE */
-    @media (max-width: 768px) {
-      .logo h1 {
-        font-size: 2.5em;
-      }
-      
-      .card {
-        padding: 25px;
-      }
-
-      .card h2 {
-        font-size: 1.5em;
-      }
-
-      .services {
-        grid-template-columns: 1fr;
-      }
-    }
-  </style>
- 
-</head>
-<body>
-
-<div class="container">
-
-  <!-- HEADER -->
-  <header>
-    <div class="logo">
-      <!-- AI-Automation Logo SVG -->
-      <svg viewBox="0 0 200 120" xmlns="http://www.w3.org/2000/svg" style="width: 220px; max-width: 90vw; height: auto; margin-bottom: 5px;">
-        <!-- Large stylized A -->
-        <path d="M70,100 L100,20 L130,100" 
-              fill="none" stroke="#38bdf8" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
-        
-        <!-- Crossbar with digital elements -->
-        <line x1="80" y1="75" x2="120" y2="75" stroke="#0ea5e9" stroke-width="6" stroke-linecap="round"/>
-        
-        <!-- Circuit nodes on A -->
-        <circle cx="100" cy="20" r="5" fill="#38bdf8">
-          <animate attributeName="fill" values="#38bdf8;#0ea5e9;#38bdf8" dur="2s" repeatCount="indefinite"/>
-        </circle>
-        <circle cx="80" cy="75" r="4" fill="#0ea5e9"/>
-        <circle cx="120" cy="75" r="4" fill="#0ea5e9"/>
-        <circle cx="70" cy="100" r="4" fill="#38bdf8"/>
-        <circle cx="130" cy="100" r="4" fill="#38bdf8"/>
-        
-        <!-- Pulse line through A -->
-        <path d="M30,60 L70,60 L80,50 L90,70 L100,45 L110,70 L120,50 L130,60 L170,60" 
-              fill="none" stroke="#0ea5e9" stroke-width="2" opacity="0.6">
-          <animate attributeName="stroke-dasharray" values="0,500;500,0" dur="3s" repeatCount="indefinite"/>
-        </path>
-        
-        <!-- Side decorative elements -->
-        <line x1="35" y1="55" x2="35" y2="65" stroke="#38bdf8" stroke-width="2"/>
-        <line x1="165" y1="55" x2="165" y2="65" stroke="#38bdf8" stroke-width="2"/>
-      </svg>
-      
-      <h1 style="font-size: 2em; margin: 10px 0 5px 0; letter-spacing: 3px;">AI-AUTOMATION</h1>
-      <p class="domain">ai-automation.gr</p>
-    </div>
-  </header>
-
-  <!-- COMING SOON BADGE -->
-  <div class="center">
-    <span class="badge" role="status" lang="en">🚀 COMING SOON</span>
-    <span class="badge" role="status" lang="el">🚀 ΠΡΟΣΕΧΩΣ</span>
-  </div>
-
-  <!-- MAIN INTRO - ENGLISH -->
-  <div class="card" lang="en">
-    <h2>Intelligent Automation Solutions</h2>
-    <p>
-      We're building the future of <strong>industrial automation in Greece</strong>. AI-powered systems, 
-      smart integration, and custom development for modern industries.
-    </p>
-    <p style="margin-top: 20px;">
-      From <strong>PLC programming</strong> and <strong>SCADA systems</strong> to <strong>Industrial IoT solutions</strong>, 
-      we deliver reliable, maintainable, and cutting-edge automation technology for manufacturing, 
-      warehousing, and industrial operations.
-    </p>
-  </div>
-
-  <!-- MAIN INTRO - GREEK -->
-  <div class="card" lang="el">
-    <h2>Έξυπνες Λύσεις Αυτοματισμού</h2>
-    <p>
-      Χτίζουμε το μέλλον του <strong>βιομηχανικού αυτοματισμού στην Ελλάδα</strong>. Συστήματα με τεχνητή νοημοσύνη, 
-      έξυπνη ενσωμάτωση και προσαρμοσμένες λύσεις για σύγχρονες βιομηχανίες.
-    </p>
-    <p style="margin-top: 20px;">
-      Από <strong>προγραμματισμό PLC</strong> και <strong>συστήματα SCADA</strong> έως <strong>λύσεις Industrial IoT</strong>, 
-      παρέχουμε αξιόπιστη, συντηρήσιμη και προηγμένη τεχνολογία αυτοματισμού για παραγωγή, 
-      αποθήκευση και βιομηχανικές λειτουργίες.
-    </p>
-  </div>
-
-  <!-- SERVICES - ENGLISH -->
-  <div class="card" lang="en">
-    <h2>Our Automation Services</h2>
-    <div class="services">
-      <div class="service-item">
-        <div class="icon">🤖</div>
-        <strong>Industrial IoT</strong>
-        <span>Smart sensors & real-time monitoring systems</span>
-      </div>
-      <div class="service-item">
-        <div class="icon">⚡</div>
-        <strong>PLC Integration</strong>
-        <span>Siemens S7-1200/1500, Hitachi programming</span>
-      </div>
-      <div class="service-item">
-        <div class="icon">💻</div>
-        <strong>SCADA Development</strong>
-        <span>Custom HMI & monitoring solutions</span>
-      </div>
-      <div class="service-item">
-        <div class="icon">🔧</div>
-        <strong>AI-Powered Systems</strong>
-        <span>Intelligent automation & predictive maintenance</span>
-      </div>
-    </div>
-  </div>
-
-  <!-- SERVICES - GREEK -->
-  <div class="card" lang="el">
-    <h2>Οι Υπηρεσίες Αυτοματισμού μας</h2>
-    <div class="services">
-      <div class="service-item">
-        <div class="icon">🤖</div>
-        <strong>Industrial IoT</strong>
-        <span>Έξυπνοι αισθητήρες & συστήματα παρακολούθησης σε πραγματικό χρόνο</span>
-      </div>
-      <div class="service-item">
-        <div class="icon">⚡</div>
-        <strong>Ενσωμάτωση PLC</strong>
-        <span>Προγραμματισμός Siemens S7-1200/1500, Hitachi</span>
-      </div>
-      <div class="service-item">
-        <div class="icon">💻</div>
-        <strong>Ανάπτυξη SCADA</strong>
-        <span>Προσαρμοσμένα HMI & λύσεις παρακολούθησης</span>
-      </div>
-      <div class="service-item">
-        <div class="icon">🔧</div>
-        <strong>Συστήματα με AI</strong>
-        <span>Έξυπνος αυτοματισμός & προβλεπτική συντήρηση</span>
-      </div>
-    </div>
-  </div>
-
-  <!-- IOT SIMULATOR FEATURE - ENGLISH -->
-  <div class="card center" lang="en">
-    <div style="font-size: 3.5em; margin-bottom: 15px;">🏠🏭</div>
-    <h2>IoT Simulator</h2>
-    <p>
-      Design and simulate automation scenarios — smart home and industrial PLC —
-      with drag-and-drop components, right in your browser.
-    </p>
-    <a href="iot-simulator.html" class="submit-btn" style="display: inline-block; width: auto; text-decoration: none; margin-top: 25px; padding: 15px 40px;">
-      🚀 Try it
-    </a>
-  </div>
-
-  <!-- IOT SIMULATOR FEATURE - GREEK -->
-  <div class="card center" lang="el">
-    <div style="font-size: 3.5em; margin-bottom: 15px;">🏠🏭</div>
-    <h2>Προσομοιωτής IoT</h2>
-    <p>
-      Σχεδίασε και προσομοίωσε σενάρια αυτοματισμού — έξυπνο σπίτι και βιομηχανικό PLC —
-      με drag-and-drop components, κατευθείαν στον browser σου.
-    </p>
-    <a href="iot-simulator.html" class="submit-btn" style="display: inline-block; width: auto; text-decoration: none; margin-top: 25px; padding: 15px 40px;">
-      🚀 Δοκίμασέ το
-    </a>
-  </div>
-
-  <!-- CONTACT SECTION - ENGLISH -->
-  <div class="card" lang="en">
-    <h2>Get in Touch</h2>
-    <p style="margin-bottom: 30px; font-size: 1.1rem; line-height: 1.6;">
-      Ready to automate your industrial operations? Contact us today to discuss your project.
-    </p>
-
-    <a href="mailto:info@ai-automation.gr" class="submit-btn" style="display: inline-block; text-decoration: none; margin-bottom: 20px;">
-      📧 Email Us: info@ai-automation.gr
-    </a>
-
-    <p style="color: #94a3b8; font-size: 0.95rem; margin-top: 20px;">
-      We typically respond within 24 hours
-    </p>
-  </div>
-
-  <!-- CONTACT SECTION - GREEK -->
-  <div class="card" lang="el">
-    <h2>Επικοινωνήστε</h2>
-    <p style="margin-bottom: 30px; font-size: 1.1rem; line-height: 1.6;">
-      Έτοιμοι να αυτοματοποιήσετε τις βιομηχανικές σας λειτουργίες; Επικοινωνήστε μαζί μας σήμερα για να συζητήσουμε το έργο σας.
-    </p>
-
-    <a href="mailto:info@ai-automation.gr" class="submit-btn" style="display: inline-block; text-decoration: none; margin-bottom: 20px;">
-      📧 Email: info@ai-automation.gr
-    </a>
-
-    <p style="color: #94a3b8; font-size: 0.95rem; margin-top: 20px;">
-      Απαντάμε συνήθως εντός 24 ωρών
-    </p>
-  </div>
-
-  <!-- LANGUAGE TOGGLE - FOOTER CENTER -->
-  <div class="lang-toggle">
-    <button type="button" class="lang-btn active" data-lang="en" id="lang-btn-en">EN</button>
-    <button type="button" class="lang-btn" data-lang="el" id="lang-btn-el">ΕΛ</button>
-  </div>
-
-  <!-- FOOTER - ENGLISH -->
-  <footer class="footer" lang="en">
-    <div class="social-links" role="navigation" aria-label="Contact methods">
-      <a href="mailto:info@ai-automation.gr" title="Email via your email app" aria-label="Send email">📧</a>
-      <a href="https://mail.google.com/mail/?view=cm&fs=1&to=info@ai-automation.gr" target="_blank" rel="noopener noreferrer" title="Email via Gmail" aria-label="Send email via Gmail">✉️</a>
-    </div>
-    <p>© 2025 AI-Automation.gr | Professional Industrial Automation Solutions in Greece</p>
-    <p style="margin-top: 10px;">
-      <a href="https://pappaskonstantinos.github.io/" target="_blank" rel="noopener noreferrer" aria-label="View engineer portfolio">View Portfolio →</a>
-    </p>
-  </footer>
-
-  <!-- FOOTER - GREEK -->
-  <footer class="footer" lang="el">
-    <div class="social-links" role="navigation" aria-label="Τρόποι επικοινωνίας">
-      <a href="mailto:info@ai-automation.gr" title="Email μέσω εφαρμογής" aria-label="Αποστολή email">📧</a>
-      <a href="https://mail.google.com/mail/?view=cm&fs=1&to=info@ai-automation.gr" target="_blank" rel="noopener noreferrer" title="Email μέσω Gmail" aria-label="Αποστολή email μέσω Gmail">✉️</a>
-    </div>
-    <p>© 2025 AI-Automation.gr | Επαγγελματικές Λύσεις Βιομηχανικού Αυτοματισμού στην Ελλάδα</p>
-    <p style="margin-top: 10px;">
-      <a href="https://pappaskonstantinos.github.io/" target="_blank" rel="noopener noreferrer" aria-label="Δείτε το portfolio του μηχανικού">Δείτε το Portfolio →</a>
-    </p>
-  </footer>
-
-</div>
-
-<script>
-  //console.log('=== AI-Automation Language Script Loading ===');
-  
-  // Language switching functionality
-  function switchLang(lang) {
-    //console.log('switchLang function called with:', lang);
-    try {
-      // Update HTML lang attribute
-      document.documentElement.lang = lang;
-      //console.log('HTML lang set to:', lang);
-      
-      // Update button states
-      document.querySelectorAll('.lang-btn').forEach(btn => {
-        btn.classList.remove('active');
-        if (btn.getAttribute('data-lang') === lang) {
-          btn.classList.add('active');
-        }
-      });
-      //console.log('Button states updated');
-      
-      // Save preference
-      localStorage.setItem('preferred-language', lang);
-      //console.log('Language saved to localStorage');
-      
-      // Update meta tags for SEO (with null check)
-      const metaLocale = document.querySelector('meta[property="og:locale"]');
-      if (metaLocale) {
-        if (lang === 'el') {
-          metaLocale.setAttribute('content', 'el_GR');
-        } else {
-          metaLocale.setAttribute('content', 'en_US');
-        }
-        //console.log('Meta locale updated');
-      }
-      
-      //console.log('Language switch complete!');
-    } catch (error) {
-      console.error('Language switch error:', error);
-      // Still works even if meta tag update fails
-    }
-  }
-  
-  // Load saved language preference on page load
-  document.addEventListener('DOMContentLoaded', function() {
-    // Attach event listeners to buttons
-    const btnEn = document.getElementById('lang-btn-en');
-    const btnEl = document.getElementById('lang-btn-el');
-    
-    if (btnEn) {
-      btnEn.addEventListener('click', function() {
-        //console.log('EN button clicked');
-        switchLang('en');
-      });
-    }
-    
-    if (btnEl) {
-      btnEl.addEventListener('click', function() {
-        //console.log('EL button clicked');
-        switchLang('el');
-      });
-    }
-    
-    // Load saved preference
-    const savedLang = localStorage.getItem('preferred-language');
-    const browserLang = navigator.language || navigator.userLanguage;
-    
-    // Determine language: saved preference > browser language > default (en)
-    let lang = 'en';
-    if (savedLang) {
-      lang = savedLang;
-    } else if (browserLang && browserLang.startsWith('el')) {
-      lang = 'el';
-    }
-    
-    // Apply language
-    switchLang(lang);
-    //console.log('Language initialized to:', lang);
-  });
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google-site-verification" content="_-Vbe4zQqHlFw-Jx0Y3Z_wWinuX-ktLIo7yhOEAmKpY">
+<title>AI-Automation.gr | Αυτοματισμοί, από το PLC ως το κινητό</title>
+<meta name="description" content="Έργα και εμπειρία στον αυτοματισμό: PLC, SCADA, βιομηχανικά δεδομένα και εφαρμογές web, από τον Κωνσταντίνο Παππά.">
+<link rel="canonical" href="https://www.ai-automation.gr/">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<meta name="theme-color" content="#d2d6d3">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="AI-Automation.gr">
+<meta property="og:title" content="AI-Automation.gr | Αυτοματισμοί, από το PLC ως το κινητό">
+<meta property="og:description" content="Έργα και εμπειρία στον αυτοματισμό: PLC, SCADA, βιομηχανικά δεδομένα και εφαρμογές web, από τον Κωνσταντίνο Παππά.">
+<meta property="og:url" content="https://www.ai-automation.gr/">
+<meta property="og:image" content="https://www.ai-automation.gr/og-image.jpg">
+<meta property="og:locale" content="el_GR">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebSite","name":"AI-Automation.gr","url":"https://www.ai-automation.gr/","inLanguage":["el","en"],"author":{"@type":"Person","name":"Konstantinos Pappas","url":"https://pappaskonstantinos.github.io/"}}
 </script>
-
+<script>
+(function(){var l;try{l=localStorage.getItem('preferred-language')}catch(e){}
+if(!l)l=/^el/i.test(navigator.language||'')?'el':'en';document.documentElement.lang=l==='en'?'en':'el'})();
+</script>
+<link rel="stylesheet" href="/site.css">
+</head>
+<body data-title-en="AI-Automation.gr | Automation, from the PLC to the phone">
+<header class="wrap top">
+<a class="brand" href="/"><svg viewBox="60 10 80 100" aria-hidden="true" fill="none" stroke="#00588a" stroke-linecap="round" stroke-linejoin="round"><path d="M70 100 100 20l30 80" stroke-width="10"/><path d="M80 75h40" stroke-width="8"/></svg>AI-Automation</a>
+<nav aria-label="Menu">
+<a href="/erga"><span class="el" lang="el">Έργα</span><span class="en" lang="en">Projects</span></a>
+<a href="/iot-simulator">IoT Simulator</a>
+</nav>
+<div class="lang"><button type="button" data-lang="el" aria-label="Ελληνικά">ΕΛ</button><button type="button" data-lang="en" aria-label="English">EN</button></div>
+</header>
+<main>
+<section class="wrap hero">
+<div>
+<h1 class="el" lang="el">Αυτοματισμοί, από το PLC ως το κινητό</h1><h1 class="en" lang="en">Automation, from the PLC to the phone</h1>
+<p class="el" lang="el">Είμαι ο Κωνσταντίνος Παππάς, μηχανικός αυτοματισμού. Εδώ δείχνω όσα φτιάχνω: εργαλεία για μηχανές και συντηρητές, αλλά και εφαρμογές για ένα πραγματικό μαγαζί.</p><p class="en" lang="en">I’m Konstantinos Pappas, an automation engineer. This is where I show what I build: tools for machines and maintenance crews, and apps for a real shop.</p>
+</div>
+<div class="hmi">
+<svg viewBox="0 0 480 312" role="img" aria-label="Ladder diagram">
+<g class="w"><path d="M20 20v285M460 20v285"/></g>
+<path class="w on" d="M20 68h54M46 68v72h28M20 228h54"/>
+<path id="w2" class="w" d="M100 68h120M100 140h50v-72"/>
+<path id="w3" class="w" d="M246 68h122M404 68h56"/>
+<path id="w5" class="w" d="M100 228h80"/>
+<path id="w6" class="w" d="M290 228h78M404 228h56"/>
+<g id="cStart" class="w"><path d="M74 54v28M100 54v28"/></g><text class="el" x="87" y="45" text-anchor="middle">Εκκίνηση</text><text class="en" x="87" y="45" text-anchor="middle">Start</text><g id="cSeal" class="w"><path d="M74 126v28M100 126v28"/></g><text class="el" x="87" y="174" text-anchor="middle">Κινητήρας</text><text class="en" x="87" y="174" text-anchor="middle">Motor</text>
+<g id="cStop" class="w"><path d="M220 54v28M246 54v28"/><path d="M216 82l34-28"/></g><text class="el" x="233" y="45" text-anchor="middle">Στοπ</text><text class="en" x="233" y="45" text-anchor="middle">Stop</text><g id="cMotor" class="w"><path d="M74 214v28M100 214v28"/></g><text class="el" x="87" y="205" text-anchor="middle">Κινητήρας</text><text class="en" x="87" y="205" text-anchor="middle">Motor</text>
+<circle id="qMotor" class="w coil" cx="386" cy="68" r="18"/><circle id="qLamp" class="w coil" cx="386" cy="228" r="18"/>
+<text class="el" x="386" y="38" text-anchor="middle">Κινητήρας</text><text class="en" x="386" y="38" text-anchor="middle">Motor</text>
+<text class="el" x="386" y="198" text-anchor="middle">Λυχνία</text><text class="en" x="386" y="198" text-anchor="middle">Lamp</text>
+<rect class="w" x="180" y="190" width="110" height="92"/>
+<text class="el" x="235" y="213" text-anchor="middle">Χρονικό 3 s</text><text class="en" x="235" y="213" text-anchor="middle">Timer 3 s</text>
+<rect x="193" y="240" width="84" height="8" fill="#294658"/><rect id="bar" x="193" y="240" width="0" height="8" fill="#3ddc8a"/>
+<text id="sec" x="235" y="270" text-anchor="middle">0.0 s</text></svg>
+<div class="controls"><button type="button" class="push go"><span class="el" lang="el">Εκκίνηση</span><span class="en" lang="en">Start</span></button><button type="button" class="push stop"><span class="el" lang="el">Στοπ</span><span class="en" lang="en">Stop</span></button></div>
+<p class="say" aria-live="polite"><span data-k="idle"><span class="el" lang="el">Πάτα Εκκίνηση και δες πού περνά το ρεύμα.</span><span class="en" lang="en">Press Start and see where the current flows.</span></span><span data-k="motor" hidden><span class="el" lang="el">Άφησες το κουμπί, αλλά ο κινητήρας κρατά μόνος του την επαφή κλειστή. Το χρονικό μετρά.</span><span class="en" lang="en">You released the button, but the motor holds its own contact closed. The timer is counting.</span></span><span data-k="lamp" hidden><span class="el" lang="el">Πέρασαν 3 δευτερόλεπτα και άναψε η λυχνία. Το Στοπ τα κόβει όλα.</span><span class="en" lang="en">Three seconds have passed and the lamp is on. Stop cuts everything.</span></span></p>
+</div>
+</section>
+<section class="oli"><div class="wrap">
+<div>
+<h2 class="el" lang="el">Μια κάρτα επιβράβευσης που δεν χάνεται</h2><h2 class="en" lang="en">A reward card you can’t lose</h2>
+<p class="el" lang="el">Το κατάστημα Oli Essence στα Τρίκαλα ήθελε να ανταμείβει τους πελάτες του χωρίς χάρτινες κάρτες που χάνονται.</p><p class="en" lang="en">The Oli Essence shop in Trikala wanted to reward its customers without paper cards that get lost.</p>
+<p class="el" lang="el">Ο πελάτης γράφεται από το κινητό με ένα QR και παίρνει δική του κάρτα. Κάθε άρωμα είναι μία σφραγίδα και στις έξι έρχεται το δώρο. Αν πέσει το internet, το ταμείο συνεχίζει και συγχρονίζεται αργότερα.</p><p class="en" lang="en">Customers sign up on their phone with a QR code and get their own card. Each perfume is one stamp, and six stamps bring the gift. If the internet drops, the till keeps working and syncs later.</p>
+<p class="el" lang="el">Στο μαγαζί από τον Δεκέμβριο του 2026. Η κάρτα μπαίνει και στο Google Wallet.</p><p class="en" lang="en">In the shop since December 2026. The card also goes into Google Wallet.</p>
+<p><a href="/erga#oli-essence"><span class="el" lang="el">Δες το έργο</span><span class="en" lang="en">See the project</span></a></p>
+</div>
+<div class="pass" aria-hidden="true"><b>Oli Essence</b><div class="stamps"><i class="f"><svg viewBox="0 0 20 24" aria-hidden="true"><path d="M10 0c5 7 9 10 9 15a9 9 0 0 1-18 0C1 10 5 7 10 0z"/></svg></i><i class="f"><svg viewBox="0 0 20 24" aria-hidden="true"><path d="M10 0c5 7 9 10 9 15a9 9 0 0 1-18 0C1 10 5 7 10 0z"/></svg></i><i class="f"><svg viewBox="0 0 20 24" aria-hidden="true"><path d="M10 0c5 7 9 10 9 15a9 9 0 0 1-18 0C1 10 5 7 10 0z"/></svg></i><i class="f"><svg viewBox="0 0 20 24" aria-hidden="true"><path d="M10 0c5 7 9 10 9 15a9 9 0 0 1-18 0C1 10 5 7 10 0z"/></svg></i><i></i><i></i></div><span class="el" lang="el">4 από 6 σφραγίδες</span><span class="en" lang="en">4 of 6 stamps</span></div>
+</div></section>
+<section class="sec"><div class="wrap">
+<h2 class="el" lang="el">Τι άλλο υπάρχει στον πάγκο</h2><h2 class="en" lang="en">What else is on the bench</h2>
+<ul class="rows">
+<li><h3><a href="/erga#klirosi"><span class="el" lang="el">Κλήρωση με QR</span><span class="en" lang="en">QR prize draw</span></a></h3><div><span class="el" lang="el">Συμμετοχή από το κινητό και κλήρωση στη μεγάλη οθόνη, για το Oli Essence.</span><span class="en" lang="en">Entry by phone and a draw on the big screen, for Oli Essence.</span></div><div class="state run"><span class="el" lang="el">Σε λειτουργία</span><span class="en" lang="en">Running</span></div></li><li><h3><a href="/erga#iot-simulator"><span class="el" lang="el">IoT Simulator</span><span class="en" lang="en">IoT Simulator</span></a></h3><div><span class="el" lang="el">Στήνεις έναν αυτοματισμό στον browser και τον βλέπεις να δουλεύει.</span><span class="en" lang="en">Set up an automation in the browser and watch it work.</span></div><div class="state run"><span class="el" lang="el">Σε λειτουργία</span><span class="en" lang="en">Running</span></div></li><li><h3><a href="/erga#service-assistant"><span class="el" lang="el">Service Assistant</span><span class="en" lang="en">Service Assistant</span></a></h3><div><span class="el" lang="el">Οδηγεί τον τεχνικό στη βλάβη βήμα-βήμα, χωρίς internet.</span><span class="en" lang="en">Guides a technician to the fault step by step, with no internet.</span></div><div class="state test"><span class="el" lang="el">Σε δοκιμή</span><span class="en" lang="en">In testing</span></div></li><li><h3><a href="/erga#warehouse"><span class="el" lang="el">Αποθήκη για μικρές επιχειρήσεις</span><span class="en" lang="en">Warehouse for small businesses</span></a></h3><div><span class="el" lang="el">Απόθεμα, συνταγές και αναφορές, με κατηγορίες που ορίζει ο χρήστης.</span><span class="en" lang="en">Stock, recipes and reports, with categories the user defines.</span></div><div class="state test"><span class="el" lang="el">Σε δοκιμή</span><span class="en" lang="en">In testing</span></div></li><li><h3><a href="/erga#hmi"><span class="el" lang="el">HMI για παλιές και νέες μηχανές</span><span class="en" lang="en">HMI for old and new machines</span></a></h3><div><span class="el" lang="el">Μία οθόνη χειρισμού για PLC διαφορετικής ηλικίας και μάρκας.</span><span class="en" lang="en">One operator screen for PLCs of different ages and makes.</span></div><div class="state dev"><span class="el" lang="el">Σε εξέλιξη</span><span class="en" lang="en">In development</span></div></li><li><h3><a href="/erga#dumpanalyzer"><span class="el" lang="el">DumpAnalyzer</span><span class="en" lang="en">DumpAnalyzer</span></a></h3><div><span class="el" lang="el">Βρίσκει γιατί κόλλησε ένας υπολογιστής με Windows.</span><span class="en" lang="en">Finds out why a Windows computer crashed.</span></div><div class="state dev"><span class="el" lang="el">Σε εξέλιξη</span><span class="en" lang="en">In development</span></div></li>
+</ul>
+</div></section>
+<section class="know"><div class="wrap">
+<h2 class="el" lang="el">Με τι έχω δουλέψει</h2><h2 class="en" lang="en">What I’ve worked with</h2>
+<dl>
+<div><dt><span class="el" lang="el">PLC και κίνηση</span><span class="en" lang="en">PLCs and drives</span></dt><dd><span class="el" lang="el">Siemens S7-1200 και S7-1500 με TIA Portal, Hitachi, CODESYS και Wecon. Ρυθμιστές στροφών SINAMICS G120.</span><span class="en" lang="en">Siemens S7-1200 and S7-1500 with TIA Portal, Hitachi, CODESYS and Wecon. SINAMICS G120 drives.</span></dd></div>
+<div><dt><span class="el" lang="el">Οθόνες και SCADA</span><span class="en" lang="en">Screens and SCADA</span></dt><dd><span class="el" lang="el">WinCC 7.5, WinCC Professional και πάνελ KTP. Συναγερμοί, πλοήγηση και εκτύπωση ετικετών με QR.</span><span class="en" lang="en">WinCC 7.5, WinCC Professional and KTP panels. Alarms, navigation and printing of QR labels.</span></dd></div>
+<div><dt><span class="el" lang="el">Δεδομένα και επικοινωνίες</span><span class="en" lang="en">Data and communications</span></dt><dd><span class="el" lang="el">Καταγραφές ibaPDA, Modbus TCP, PROFINET και OPC. Προγράμματα σε Python που διαβάζουν και ειδοποιούν.</span><span class="en" lang="en">ibaPDA recordings, Modbus TCP, PROFINET and OPC. Python programs that read the data and send alerts.</span></dd></div>
+<div><dt><span class="el" lang="el">Εφαρμογές</span><span class="en" lang="en">Applications</span></dt><dd><span class="el" lang="el">Python με FastAPI, JavaScript και Cloudflare. Πολλά από αυτά γράφτηκαν με τη βοήθεια AI και δοκιμάστηκαν στην πράξη.</span><span class="en" lang="en">Python with FastAPI, JavaScript and Cloudflare. Much of it was written with the help of AI and tested in practice.</span></dd></div>
+</dl>
+</div></section>
+<section class="end" style="padding-bottom:0"><div class="wrap">
+<h2 class="el" lang="el">Έχεις μια ερώτηση ή μια ιδέα;</h2><h2 class="en" lang="en">Got a question or an idea?</h2>
+<a class="mail" href="mailto:info@ai-automation.gr">info@ai-automation.gr</a>
+</div></section>
+</main>
+<div class="wrap">
+<footer>
+<span class="el" lang="el">Το site παρουσιάζει έργα και εμπειρία. Δεν προσφέρει υπηρεσίες προς πώληση.</span><span class="en" lang="en">This site presents projects and experience. It does not sell services.</span>
+<a href="https://pappaskonstantinos.github.io/">Portfolio</a>
+<a href="#" class="cookie-open">Cookies</a>
+</footer>
+<br>
+</div>
+<div class="cookie" role="region" aria-label="Cookies" hidden>
+<p class="el" lang="el">Να μετράμε τις επισκέψεις με το Google Analytics; Χρησιμοποιεί cookies.</p><p class="en" lang="en">May we count visits with Google Analytics? It uses cookies.</p>
+<div><button type="button" data-a="yes"><span class="el" lang="el">Ναι</span><span class="en" lang="en">Yes</span></button><button type="button" data-a="no"><span class="el" lang="el">Όχι</span><span class="en" lang="en">No</span></button></div>
+</div>
+<script src="/site.js"></script>
 </body>
 </html>

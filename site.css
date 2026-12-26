@@ -1,0 +1,97 @@
+@font-face{font-family:Commissioner;src:url(/fonts/commissioner-greek-wght-normal.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+0370-03FF}
+@font-face{font-family:Commissioner;src:url(/fonts/commissioner-latin-wght-normal.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+0000-00FF,U+2000-206F,U+20AC,U+2122}
+:root{--panel:#d2d6d3;--plate:#e7eae7;--ink:#1c2930;--soft:#465660;--line:#a9b1ae;--screen:#102636;--wire:#5f7d90;--live:#3ddc8a;--green:#157a45;--amber:#b87700;--blue:#00588a;--red:#bd2f28}
+*{box-sizing:border-box;margin:0}
+html{scroll-behavior:smooth;scroll-padding-top:24px}
+body{font:400 1.0625rem/1.6 Commissioner,"Segoe UI",sans-serif;background:var(--panel);color:var(--ink)}
+:root[lang=el] .en,:root[lang=en] .el{display:none!important}
+a{color:var(--blue);text-underline-offset:.2em}
+a:focus-visible,button:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+h1,h2,h3{line-height:1.12;text-wrap:balance}
+h1{font-size:clamp(2.3rem,5.2vw,3.9rem);font-weight:750;letter-spacing:-.025em}
+h2{font-size:clamp(1.7rem,3vw,2.3rem);font-weight:700;letter-spacing:-.015em}
+h3{font-size:1.25rem;font-weight:680}
+p{max-width:64ch}
+
+.top{display:flex;align-items:center;gap:28px;padding-top:22px;padding-bottom:22px}
+.brand{display:flex;align-items:center;gap:10px;margin-right:auto;font-weight:720;color:var(--ink);text-decoration:none}
+.brand svg{width:26px;height:32px}
+.top nav{display:flex;gap:22px}
+.top nav a{color:var(--ink);text-decoration:none;font-weight:550;padding:6px 0}
+.top nav a:hover,.top nav a[aria-current]{text-decoration:underline;text-decoration-thickness:2px}
+.lang{display:flex;border:1px solid var(--soft);border-radius:4px;overflow:hidden}
+.lang button{font:600 .9rem Commissioner,sans-serif;border:0;background:none;color:var(--ink);padding:7px 11px;cursor:pointer}
+.lang button[aria-pressed=true]{background:var(--ink);color:#fff}
+
+.hero{display:grid;grid-template-columns:1fr 1.12fr;gap:56px;align-items:center;padding-top:44px;padding-bottom:88px}
+.hero p{font-size:1.18rem;margin-top:22px;max-width:44ch}
+.hmi{background:var(--screen);color:#dbe8ef;border:12px solid #2b3a42;border-radius:14px;padding:18px 18px 20px}
+.hmi svg{display:block;width:100%;height:auto}
+.hmi text{fill:#dbe8ef;font:550 14px Commissioner,sans-serif}
+.w{stroke:var(--wire);stroke-width:3;fill:none;stroke-linecap:square}
+.on{stroke:var(--live)}
+.coil.on{fill:rgba(61,220,138,.28)}
+.controls{display:flex;gap:14px;align-items:center;margin-top:12px}
+.push{font:680 1rem Commissioner,sans-serif;color:#fff;border:0;border-radius:6px;padding:12px 20px;cursor:pointer;box-shadow:0 4px 0 rgba(0,0,0,.45)}
+.push:active,.push.down{transform:translateY(3px);box-shadow:0 1px 0 rgba(0,0,0,.45)}
+.hmi .push:focus-visible{outline-color:#fff}
+.go{background:#177f49}.stop{background:var(--red)}
+.say{margin-top:16px;min-height:3.2em;font-size:1rem;color:#dbe8ef}
+.hmi .say{font-size:1rem;margin-top:16px;max-width:none}
+
+.oli{background:#f1f2ec;padding:80px 0}
+.oli .wrap{display:grid;grid-template-columns:1fr 360px;gap:72px;align-items:center}
+.oli p{margin-top:18px}
+.oli ul{margin:18px 0 0;padding-left:1.1em;max-width:60ch}
+.oli li{margin-top:8px}
+.pass{background:#5f5e29;color:#fff;border-radius:18px;padding:26px;aspect-ratio:1/1.12;display:flex;flex-direction:column;transform:rotate(-2.5deg)}
+.pass b{font-size:1.45rem;font-weight:700}
+.stamps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:auto 0}
+.stamps i{aspect-ratio:1;border-radius:50%;border:2px solid rgba(255,255,255,.65);display:grid;place-items:center}
+.stamps i.f{background:#f1f2ec;border-color:#f1f2ec}
+.stamps svg{width:46%;fill:#5f5e29}
+.pass span{font-size:1rem}
+
+.sec{padding:80px 0}
+.sec>.wrap>p{margin-top:14px}
+.rows{list-style:none;padding:0;margin-top:34px;border-top:2px solid var(--ink)}
+.rows li{display:grid;grid-template-columns:240px 1fr 150px;gap:28px;padding:22px 0;border-bottom:1px solid var(--line);align-items:baseline}
+.rows a{color:var(--ink);text-decoration-thickness:1px}
+.state{margin-left:4px;display:flex;align-items:center;gap:9px;font-weight:550}
+.state::before{content:"";width:13px;height:13px;border-radius:50%;background:var(--c);box-shadow:0 0 0 3px var(--plate),0 0 0 4px var(--soft);flex:none}
+.run{--c:#1fa35b}.test{--c:#f0a500}.dev{--c:#2f8fcf}
+
+.know{background:var(--plate);padding:80px 0}
+.know dl{display:grid;grid-template-columns:1fr 1fr;gap:34px 72px;margin-top:34px}
+.know dt{font-weight:680;font-size:1.15rem}
+.know dd{margin:6px 0 0;max-width:52ch}
+.end{padding:80px 0 40px}
+.mail{display:inline-block;margin-top:16px;font-size:clamp(1.3rem,3.4vw,2rem);font-weight:650}
+footer{border-top:1px solid var(--line);margin-top:64px;padding-top:22px;display:flex;flex-wrap:wrap;gap:8px 28px;font-size:.97rem;color:var(--soft)}
+footer span:first-child{margin-right:auto}
+
+.intro{padding:44px 0 56px}.intro p{font-size:1.18rem;margin-top:18px}
+.work{border-top:2px solid var(--ink);padding:36px 0 52px;display:grid;grid-template-columns:300px 1fr;gap:56px}
+.work h2{font-size:1.65rem}.work .state{margin-top:16px}
+.work h3{font-size:1.05rem;margin-top:22px}.work div>h3:first-child{margin-top:0}
+.work div>p{margin-top:4px}.tech{color:var(--soft)}
+.cookie{position:fixed;left:20px;right:20px;bottom:20px;max-width:560px;background:var(--ink);color:#fff;border-radius:8px;padding:18px 20px}
+.cookie[hidden]{display:none}
+.cookie div{display:flex;gap:12px;margin-top:14px}
+.cookie button{font:620 1rem Commissioner,sans-serif;padding:9px 18px;border-radius:5px;border:1px solid #fff;background:none;color:#fff;cursor:pointer}
+.cookie button:hover{background:#fff;color:var(--ink)}
+.cookie button:focus-visible{outline-color:#fff}
+@media(max-width:860px){
+ .hero,.oli .wrap,.know dl,.work{grid-template-columns:1fr;gap:34px}
+ .hero{padding-top:16px;padding-bottom:60px}
+ .oli,.sec,.know{padding:60px 0}
+ .work{gap:20px}
+ .pass{width:min(320px,88%);margin:0 auto}
+ .rows li{grid-template-columns:1fr;gap:8px}
+}
+@media(max-width:560px){
+ .top{flex-wrap:wrap;gap:10px 18px}.top nav{order:3;width:100%}
+ .hmi{border-width:8px;padding:12px}.hmi text{font-size:18px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}

@@ -1,12 +1,12 @@
 {
   "name": "AI-Automation.gr",
   "short_name": "AI-Auto",
-  "description": "Industrial Automation, PLC, SCADA and AI-driven solutions for modern industry in Greece",
+  "description": "Έργα και εμπειρία στον αυτοματισμό",
   "start_url": "https://www.ai-automation.gr/",
   "scope": "https://www.ai-automation.gr/",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#38bdf8",
+  "background_color": "#d2d6d3",
+  "theme_color": "#d2d6d3",
   "orientation": "portrait-primary",
   "icons": [
     {
