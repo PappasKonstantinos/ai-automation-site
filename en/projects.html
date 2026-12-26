@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google-site-verification" content="_-Vbe4zQqHlFw-Jx0Y3Z_wWinuX-ktLIo7yhOEAmKpY">
+<title>Projects | AI-Automation.gr</title>
+<meta name="description" content="Reward card, IoT Simulator, fault assistant, warehouse, HMI and diagnostic tools.">
+<link rel="canonical" href="https://www.ai-automation.gr/en/projects">
+<link rel="alternate" hreflang="el" href="https://www.ai-automation.gr/erga">
+<link rel="alternate" hreflang="en" href="https://www.ai-automation.gr/en/projects">
+<link rel="alternate" hreflang="x-default" href="https://www.ai-automation.gr/en/projects">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<meta name="theme-color" content="#0f172a">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="AI-Automation.gr">
+<meta property="og:title" content="Projects | AI-Automation.gr">
+<meta property="og:description" content="Reward card, IoT Simulator, fault assistant, warehouse, HMI and diagnostic tools.">
+<meta property="og:url" content="https://www.ai-automation.gr/en/projects">
+<meta property="og:image" content="https://www.ai-automation.gr/og-image-en.jpg">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebSite","name":"AI-Automation.gr","url":"https://www.ai-automation.gr/","inLanguage":["el","en"],"author":{"@type":"Person","name":"Konstantinos Pappas","url":"https://pappaskonstantinos.github.io/"}}
+</script>
+<link rel="stylesheet" href="/site.css?v=8eccbc48">
+</head>
+<body>
+<canvas id="circuit" aria-hidden="true"></canvas>
+<header class="wrap top">
+<a class="brand" href="/en"><svg viewBox="28 12 144 94" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M70 100 100 20l30 80" stroke="#38bdf8" stroke-width="8"/><path d="M80 75h40" stroke="#0ea5e9" stroke-width="6"/><g fill="#7dd3fc" stroke="none"><circle cx="100" cy="20" r="5"/><circle cx="80" cy="75" r="4"/><circle cx="120" cy="75" r="4"/><circle cx="70" cy="100" r="4"/><circle cx="130" cy="100" r="4"/></g><path d="M30 60h40l10-10 10 20 10-25 10 25 10-20 10 10h40" stroke="#7dd3fc" stroke-width="3.5"/></svg>AI-Automation</a>
+<nav aria-label="Menu">
+<a href="/en/projects" aria-current="page"><span>Projects</span></a>
+<a href="/iot-simulator">IoT Simulator</a>
+</nav>
+<div class="lang"><a href="/erga" hreflang="el" lang="el" aria-label="Ελληνικά">ΕΛ</a><a href="/en/projects" hreflang="en" lang="en" aria-label="English" aria-current="true">EN</a></div>
+</header>
+<main>
+<div class="wrap"><section class="intro">
+<h1>Projects</h1>
+<p>What each one solves and the stage it has reached.</p>
+</section><article class="work" id="oli-essence"><div><h2>Oli Essence reward card</h2><div class="state run"><span>Running</span></div></div><div>
+<h3>The need</h3><p>The Oli Essence shop in Trikala wanted to reward its customers without paper cards that get lost.</p><h3>What I built</h3><p>Customers sign up on their phone with a QR code and get their own card. Each perfume is one stamp, and six stamps bring the gift. If the internet drops, the till keeps working and syncs later.</p><h3>Where it stands today</h3><p>In the shop since December 2026. The card also goes into Google Wallet.</p>
+<h3>Technology</h3><p class="tech">Cloudflare Workers, D1, PWA, Google Wallet</p><p style="margin-top:22px"><a href="https://oliessence.gr">oliessence.gr</a></p></div></article><article class="work" id="klirosi"><div><h2>QR prize draw</h2><div class="state run"><span>Running</span></div></div><div>
+<h3>The need</h3><p>Paper draws take time and leave personal details lying in boxes.</p><h3>What I built</h3><p>The customer scans a QR and gets a number. The shop sets the gifts and dates and runs the draw on screen, with reserve winners.</p><h3>Where it stands today</h3><p>A new draw needs no code changes. Entrants’ details are deleted automatically after 90 days.</p>
+<h3>Technology</h3><p class="tech">Cloudflare Workers, D1</p></div></article><article class="work" id="iot-simulator"><div><h2>IoT Simulator</h2><div class="state run"><span>Running</span></div></div><div>
+<h3>The need</h3><p>Trying out an automation usually takes hardware.</p><h3>What I built</h3><p>Place sensors, timers, motors and a PLC on the canvas, connect them and press start. The PLC also takes small IF/THEN programs.</p><h3>Where it stands today</h3><p>Open to everyone, with 23 components for home and industry.</p>
+<h3>Technology</h3><p class="tech">JavaScript, FastAPI, PostgreSQL</p><p style="margin-top:22px"><a href="/iot-simulator"><span>Open the IoT Simulator</span></a></p></div></article><article class="work" id="warehouse"><div><h2>Warehouse for small businesses</h2><div class="state run"><span>Running</span></div></div><div>
+<h3>The need</h3><p>Off-the-shelf stock software struggles with products sold both by the piece and by the ml.</p><h3>What I built</h3><p>Each business sets up its own categories, units and recipes. It runs on the local network with several users.</p><h3>Where it stands today</h3><p>Running normally, with reports that also export to Excel.</p>
+<h3>Technology</h3><p class="tech">FastAPI, React, SQLite</p></div></article><article class="work" id="dumpanalyzer"><div><h2>DumpAnalyzer</h2><div class="state run"><span>Running</span></div></div><div>
+<h3>The need</h3><p>A laptop kept showing blue screens, with no obvious cause.</p><h3>What I built</h3><p>It reads the crash files and logs temperature, network and USB like a flight recorder.</p><h3>Where it stands today</h3><p>It pointed to a USB network adapter that failed to wake up properly.</p>
+<h3>Technology</h3><p class="tech">Python, PySide6</p></div></article><article class="work" id="service-assistant"><div><h2>Service Assistant</h2><div class="state test"><span>In testing</span></div></div><div>
+<h3>The need</h3><p>Most faults can be solved over the phone, if the right questions come in the right order.</p><h3>What I built</h3><p>Describe the symptom in your own words. A local AI model finds the most likely faults and takes you from check to check.</p><h3>Where it stands today</h3><p>Runs even on an old laptop. Service Hub, which shares that knowledge between sites, is also in testing.</p>
+<h3>Technology</h3><p class="tech">Python, Ollama, Cloudflare Workers</p></div></article><article class="work" id="hmi"><div><h2>HMI for old and new machines</h2><div class="state dev"><span>In development</span></div></div><div>
+<h3>The need</h3><p>Old machines still work well, but their screen software often won’t run on new computers.</p><h3>What I built</h3><p>The HMI separates the screen from the communication. Each machine has its own profile, so the same program talks to different PLCs.</p><h3>Where it stands today</h3><p>It reads from and writes to a real PLC on the bench.</p>
+<h3>Technology</h3><p class="tech">Python, Modbus, RS-232</p></div></article></div>
+</main>
+<div class="wrap">
+<footer>
+<span>This site presents projects and experience. It does not sell services.</span>
+<a href="https://pappaskonstantinos.github.io/">Portfolio</a>
+</footer>
+<br>
+</div>
+<script src="/site.js?v=c368ecd4"></script>
+</body>
+</html>

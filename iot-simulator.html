@@ -1668,6 +1668,12 @@
             <span class="btn-icon">←</span>
             <span id="homeText">Home</span>
         </a>
+        <script>
+            // Όποιος ήρθε από τις αγγλικές σελίδες επιστρέφει σε αυτές
+            if (/^https?:\/\/[^/]+\/en(\/|$)/.test(document.referrer) && document.referrer.indexOf(location.origin) === 0) {
+                document.querySelector('.home-link').href = '/en';
+            }
+        </script>
         <div class="logo">
             <span class="logo-icon">⚡</span>
             <span id="headerTitle">IoT Builder</span>

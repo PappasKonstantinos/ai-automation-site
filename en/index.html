@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google-site-verification" content="_-Vbe4zQqHlFw-Jx0Y3Z_wWinuX-ktLIo7yhOEAmKpY">
+<title>AI-Automation.gr | Automation with AI tools, from the PLC to the phone</title>
+<meta name="description" content="Automation projects and experience: PLC, SCADA, industrial data and web apps, by Konstantinos Pappas.">
+<link rel="canonical" href="https://www.ai-automation.gr/en">
+<link rel="alternate" hreflang="el" href="https://www.ai-automation.gr/">
+<link rel="alternate" hreflang="en" href="https://www.ai-automation.gr/en">
+<link rel="alternate" hreflang="x-default" href="https://www.ai-automation.gr/en">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<meta name="theme-color" content="#0f172a">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="AI-Automation.gr">
+<meta property="og:title" content="AI-Automation.gr | Automation with AI tools, from the PLC to the phone">
+<meta property="og:description" content="Automation projects and experience: PLC, SCADA, industrial data and web apps, by Konstantinos Pappas.">
+<meta property="og:url" content="https://www.ai-automation.gr/en">
+<meta property="og:image" content="https://www.ai-automation.gr/og-image-en.jpg">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebSite","name":"AI-Automation.gr","url":"https://www.ai-automation.gr/","inLanguage":["el","en"],"author":{"@type":"Person","name":"Konstantinos Pappas","url":"https://pappaskonstantinos.github.io/"}}
+</script>
+<link rel="stylesheet" href="/site.css?v=8eccbc48">
+</head>
+<body>
+<canvas id="circuit" aria-hidden="true"></canvas>
+<header class="wrap top">
+<a class="brand" href="/en"><svg viewBox="28 12 144 94" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M70 100 100 20l30 80" stroke="#38bdf8" stroke-width="8"/><path d="M80 75h40" stroke="#0ea5e9" stroke-width="6"/><g fill="#7dd3fc" stroke="none"><circle cx="100" cy="20" r="5"/><circle cx="80" cy="75" r="4"/><circle cx="120" cy="75" r="4"/><circle cx="70" cy="100" r="4"/><circle cx="130" cy="100" r="4"/></g><path d="M30 60h40l10-10 10 20 10-25 10 25 10-20 10 10h40" stroke="#7dd3fc" stroke-width="3.5"/></svg>AI-Automation</a>
+<nav aria-label="Menu">
+<a href="/en/projects"><span>Projects</span></a>
+<a href="/iot-simulator">IoT Simulator</a>
+</nav>
+<div class="lang"><a href="/" hreflang="el" lang="el" aria-label="Ελληνικά">ΕΛ</a><a href="/en" hreflang="en" lang="en" aria-label="English" aria-current="true">EN</a></div>
+</header>
+<main>
+<div class="pulse" aria-hidden="true"><canvas></canvas><svg viewBox="0 0 200 120" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M70 100 100 20l30 80" stroke="#38bdf8" stroke-width="8"/><path d="M80 75h40" stroke="#0ea5e9" stroke-width="6"/><g fill="#7dd3fc" stroke="none"><circle cx="100" cy="20" r="5"/><circle cx="80" cy="75" r="4"/><circle cx="120" cy="75" r="4"/><circle cx="70" cy="100" r="4"/><circle cx="130" cy="100" r="4"/></g></svg></div>
+<section class="wrap hero">
+<div>
+<h1>Automation with AI&nbsp;tools, from the PLC to the phone</h1>
+<p>I’m Konstantinos Pappas, an automation engineer. This is where I show what I build: tools for machines and maintenance crews, and apps for a real shop.</p>
+<a class="cta" href="#vlavi"><span>Find the fault</span></a>
+</div>
+<div class="hmi">
+<svg viewBox="0 0 480 312" role="img" aria-label="Ladder diagram">
+<g class="w"><path d="M20 20v285M460 20v285"/></g>
+<path class="w on" d="M20 68h54M46 68v72h28M20 228h54"/>
+<path id="w2" class="w" d="M100 68h120M100 140h50v-72"/>
+<path id="w3" class="w" d="M246 68h122M404 68h56"/>
+<path id="w5" class="w" d="M100 228h80"/>
+<path id="w6" class="w" d="M290 228h78M404 228h56"/>
+<g id="cStart" class="w"><path d="M74 54v28M100 54v28"/></g><text x="87" y="45" text-anchor="middle">Start</text><g id="cSeal" class="w"><path d="M74 126v28M100 126v28"/></g><text x="87" y="174" text-anchor="middle">Motor</text>
+<g id="cStop" class="w"><path d="M220 54v28M246 54v28"/><path d="M216 82l34-28"/></g><text x="233" y="45" text-anchor="middle">Stop</text><g id="cMotor" class="w"><path d="M74 214v28M100 214v28"/></g><text x="87" y="205" text-anchor="middle">Motor</text>
+<circle id="qMotor" class="w coil" cx="386" cy="68" r="18"/><circle id="qLamp" class="w coil" cx="386" cy="228" r="18"/>
+<text x="386" y="38" text-anchor="middle">Motor</text>
+<text x="386" y="198" text-anchor="middle">Lamp</text>
+<rect class="w" x="180" y="190" width="110" height="92"/>
+<text x="235" y="213" text-anchor="middle">Timer 3 s</text>
+<rect x="193" y="240" width="84" height="8" fill="#294658"/><rect id="bar" x="193" y="240" width="0" height="8" fill="#3ddc8a"/>
+<text id="sec" x="235" y="270" text-anchor="middle">0.0 s</text></svg>
+<div class="controls"><button type="button" class="push go"><span>Start</span></button><button type="button" class="push stop"><span>Stop</span></button></div>
+<p class="say" aria-live="polite"><span data-k="idle"><span>Press Start and see where the current flows.</span></span><span data-k="motor" hidden><span>You released the button, but the motor holds its own contact closed. The timer is counting.</span></span><span data-k="lamp" hidden><span>Three seconds have passed and the lamp is on. Stop cuts everything.</span></span></p>
+</div>
+</section>
+<section class="game" id="vlavi"><div class="wrap">
+<h2>Find the fault</h2>
+<p class="lead">A conveyor belt is running normally. Break it, then find the cause in as few checks as you can.</p>
+<div class="rig" data-state="run">
+<div class="view"><svg class="belt" viewBox="0 0 1120 150" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g class="boxes"><g transform="translate(-160 38)"><rect width="74" height="56" rx="3" fill="#b98a4e"/><path d="M0 18h74M32 0v18h10V0" stroke="#8d6533" stroke-width="3" fill="none"/></g><g transform="translate(40 38)"><rect width="74" height="56" rx="3" fill="#b98a4e"/><path d="M0 18h74M32 0v18h10V0" stroke="#8d6533" stroke-width="3" fill="none"/></g><g transform="translate(240 38)"><rect width="74" height="56" rx="3" fill="#b98a4e"/><path d="M0 18h74M32 0v18h10V0" stroke="#8d6533" stroke-width="3" fill="none"/></g><g transform="translate(440 38)"><rect width="74" height="56" rx="3" fill="#b98a4e"/><path d="M0 18h74M32 0v18h10V0" stroke="#8d6533" stroke-width="3" fill="none"/></g><g transform="translate(640 38)"><rect width="74" height="56" rx="3" fill="#b98a4e"/><path d="M0 18h74M32 0v18h10V0" stroke="#8d6533" stroke-width="3" fill="none"/></g><g transform="translate(840 38)"><rect width="74" height="56" rx="3" fill="#b98a4e"/><path d="M0 18h74M32 0v18h10V0" stroke="#8d6533" stroke-width="3" fill="none"/></g><g transform="translate(1040 38)"><rect width="74" height="56" rx="3" fill="#b98a4e"/><path d="M0 18h74M32 0v18h10V0" stroke="#8d6533" stroke-width="3" fill="none"/></g><g transform="translate(1240 38)"><rect width="74" height="56" rx="3" fill="#b98a4e"/><path d="M0 18h74M32 0v18h10V0" stroke="#8d6533" stroke-width="3" fill="none"/></g></g><rect x="-10" y="94" width="1140" height="40" rx="20" fill="#1a2a40" stroke="#4d6a85" stroke-width="3"/><g transform="translate(20 114)"><g class="roll"><circle r="13" fill="#0b1424" stroke="#6d8ba6" stroke-width="3"/><path d="M-9 0H9M0-9V9" stroke="#6d8ba6" stroke-width="3"/></g></g><g transform="translate(80 114)"><g class="roll"><circle r="13" fill="#0b1424" stroke="#6d8ba6" stroke-width="3"/><path d="M-9 0H9M0-9V9" stroke="#6d8ba6" stroke-width="3"/></g></g><g transform="translate(140 114)"><g class="roll"><circle r="13" fill="#0b1424" stroke="#6d8ba6" stroke-width="3"/><path d="M-9 0H9M0-9V9" stroke="#6d8ba6" stroke-width="3"/></g></g><g transform="translate(200 114)"><g class="roll"><circle r="13" fill="#0b1424" stroke="#6d8ba6" stroke-width="3"/><path d="M-9 0H9M0-9V9" stroke="#6d8ba6" stroke-width="3"/></g></g><g transform="translate(260 114)"><g class="roll"><circle r="13" fill="#0b1424" stroke="#6d8ba6" stroke-width="3"/><path d="M-9 0H9M0-9V9" stroke="#6d8ba6" stroke-width="3"/></g></g><g transform="translate(320 114)"><g class="roll"><circle r="13" fill="#0b1424" stroke="#6d8ba6" stroke-width="3"/><path d="M-9 0H9M0-9V9" stroke="#6d8ba6" stroke-width="3"/></g></g><g transform="translate(380 114)"><g class="roll"><circle r="13" fill="#0b1424" stroke="#6d8ba6" stroke-width="3"/><path d="M-9 0H9M0-9V9" stroke="#6d8ba6" stroke-width="3"/></g></g><g transform="translate(440 114)"><g class="roll"><circle r="13" fill="#0b1424" stroke="#6d8ba6" stroke-width="3"/><path d="M-9 0H9M0-9V9" stroke="#6d8ba6" stroke-width="3"/></g></g><g transform="translate(500 114)"><g class="roll"><circle r="13" fill="#0b1424" stroke="#6d8ba6" stroke-width="3"/><path d="M-9 0H9M0-9V9" stroke="#6d8ba6" stroke-width="3"/></g></g><g transform="translate(560 114)"><g class="roll"><circle r="13" fill="#0b1424" stroke="#6d8ba6" stroke-width="3"/><path d="M-9 0H9M0-9V9" stroke="#6d8ba6" stroke-width="3"/></g></g><g transform="translate(620 114)"><g class="roll"><circle r="13" fill="#0b1424" stroke="#6d8ba6" stroke-width="3"/><path d="M-9 0H9M0-9V9" stroke="#6d8ba6" stroke-width="3"/></g></g><g transform="translate(680 114)"><g class="roll"><circle r="13" fill="#0b1424" stroke="#6d8ba6" stroke-width="3"/><path d="M-9 0H9M0-9V9" stroke="#6d8ba6" stroke-width="3"/></g></g><g transform="translate(740 114)"><g class="roll"><circle r="13" fill="#0b1424" stroke="#6d8ba6" stroke-width="3"/><path d="M-9 0H9M0-9V9" stroke="#6d8ba6" stroke-width="3"/></g></g><g transform="translate(800 114)"><g class="roll"><circle r="13" fill="#0b1424" stroke="#6d8ba6" stroke-width="3"/><path d="M-9 0H9M0-9V9" stroke="#6d8ba6" stroke-width="3"/></g></g><g transform="translate(860 114)"><g class="roll"><circle r="13" fill="#0b1424" stroke="#6d8ba6" stroke-width="3"/><path d="M-9 0H9M0-9V9" stroke="#6d8ba6" stroke-width="3"/></g></g><g transform="translate(920 114)"><g class="roll"><circle r="13" fill="#0b1424" stroke="#6d8ba6" stroke-width="3"/><path d="M-9 0H9M0-9V9" stroke="#6d8ba6" stroke-width="3"/></g></g><g transform="translate(980 114)"><g class="roll"><circle r="13" fill="#0b1424" stroke="#6d8ba6" stroke-width="3"/><path d="M-9 0H9M0-9V9" stroke="#6d8ba6" stroke-width="3"/></g></g><g transform="translate(1040 114)"><g class="roll"><circle r="13" fill="#0b1424" stroke="#6d8ba6" stroke-width="3"/><path d="M-9 0H9M0-9V9" stroke="#6d8ba6" stroke-width="3"/></g></g><g transform="translate(1100 114)"><g class="roll"><circle r="13" fill="#0b1424" stroke="#6d8ba6" stroke-width="3"/><path d="M-9 0H9M0-9V9" stroke="#6d8ba6" stroke-width="3"/></g></g></svg><i class="beacon"></i></div>
+<div class="bar"><p class="msg" aria-live="polite"></p>
+<div class="acts"><button type="button" class="push hint" hidden><span>Ask the assistant</span></button><button type="button" class="push new"></button></div></div>
+<ol class="chain"><li><button type="button" disabled><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="8" y="10" width="32" height="28" rx="3"/><path d="M26 15l-7 10h9l-6 9"/></svg><strong><span>Power supply</span></strong><span class="read"></span></button></li><li><button type="button" disabled><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="10" y="17" width="28" height="14" rx="7"/><path d="M2 24h8M38 24h8M14 24c4-6 6 6 10 0s6 6 10 0"/></svg><strong><span>Fuse</span></strong><span class="read"></span></button></li><li><button type="button" disabled><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M12 22a12 12 0 0 1 24 0zM18 22v8h12v-8"/><rect x="8" y="30" width="32" height="9" rx="2"/></svg><strong><span>Emergency stop</span></strong><span class="read"></span></button></li><li><button type="button" disabled><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="6" y="15" width="17" height="18" rx="3"/><circle cx="17" cy="24" r="3"/><path d="M28 24h4M35 24h4M42 24h2M30 17l8-5M30 31l8 5"/></svg><strong><span>Sensor</span></strong><span class="read"></span></button></li><li><button type="button" disabled><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="7" y="9" width="34" height="30" rx="3"/><path d="M13 31h7l10-9M32 31h3"/><circle cx="20" cy="31" r="1.5"/><circle cx="32" cy="31" r="1.5"/><path d="M15 16h18"/></svg><strong><span>Relay</span></strong><span class="read"></span></button></li><li><button type="button" disabled><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="22" cy="24" r="14"/><path d="M36 24h9M16 30V18l6 7 6-7v12M12 40h20"/></svg><strong><span>Motor</span></strong><span class="read"></span></button></li></ol>
+</div>
+<p class="note">The game’s assistant follows a simple rule. The real AI tool is <a href="/en/projects#service-assistant">Service Assistant</a>.</p>
+</div></section>
+<script type="application/json" id="parts">[["Τροφοδοτικό", "Power supply", "Το τροφοδοτικό έπαιρνε ρεύμα αλλά δεν έβγαζε 24 V.", "The power supply was fed but gave no 24 V."], ["Ασφάλεια", "Fuse", "Η ασφάλεια είχε καεί.", "The fuse had blown."], ["Έκτακτη ανάγκη", "Emergency stop", "Κάποιος άφησε πατημένο το κουμπί έκτακτης ανάγκης.", "Someone left the emergency stop pressed."], ["Αισθητήρας", "Sensor", "Ο αισθητήρας είχε σκονιστεί και δεν έβλεπε τα κουτιά.", "The sensor was dusty and could not see the boxes."], ["Ρελέ", "Relay", "Το ρελέ δεν έκλεινε πια την επαφή του.", "The relay no longer closed its contact."], ["Κινητήρας", "Motor", "Ο κινητήρας έπαιρνε ρεύμα αλλά δεν γύριζε.", "The motor had power but would not turn."]]</script>
+<section class="ai"><div class="wrap">
+<h2>AI next to the technician</h2>
+<p class="lead">Describe the fault the way you would on the phone. The AI finds what looks most likely and says what to check first. A person does the checking.</p>
+<div class="demo">
+<h3>Pick a fault</h3>
+<div class="asks"><button type="button" data-i="0" aria-pressed="true"><span>I press Start and nothing happens</span></button><button type="button" data-i="1" aria-pressed="false"><span>It cuts the wrong length</span></button><button type="button" data-i="2" aria-pressed="false"><span>The screen can’t see the PLC</span></button></div>
+<div class="net lit" aria-live="polite">
+<div class="sym"></div>
+<svg viewBox="0 0 190 240" preserveAspectRatio="none" aria-hidden="true"><path d="M8 120C95 120 85 40 182 40"/><path class="hot" pathLength="1" d="M8 120C95 120 85 40 182 40"/><path d="M8 120C95 120 85 120 182 120"/><path class="hot" pathLength="1" d="M8 120C95 120 85 120 182 120"/><path d="M8 120C95 120 85 200 182 200"/><path class="hot" pathLength="1" d="M8 120C95 120 85 200 182 200"/></svg>
+<ol></ol>
+</div>
+<p class="note">An example with prepared answers. The real program is <a href="/en/projects#service-assistant">Service Assistant</a>, and it runs without internet.</p>
+</div>
+</div></section>
+<section class="oli"><div class="wrap">
+<div>
+<h2>A reward card you can’t lose</h2>
+<p>The Oli Essence shop in Trikala wanted to reward its customers without paper cards that get lost.</p>
+<p>Customers sign up on their phone with a QR code and get their own card. Each perfume is one stamp, and six stamps bring the gift. If the internet drops, the till keeps working and syncs later.</p>
+<p>In the shop since December 2026. The card also goes into Google Wallet.</p>
+<p><a href="/en/projects#oli-essence"><span>See the project</span></a></p>
+</div>
+<button type="button" class="pass" data-n="4"><b>Oli Essence</b><span class="stamps"><i class="f"><svg viewBox="0 0 20 24" aria-hidden="true"><path d="M10 0c5 7 9 10 9 15a9 9 0 0 1-18 0C1 10 5 7 10 0z"/></svg></i><i class="f"><svg viewBox="0 0 20 24" aria-hidden="true"><path d="M10 0c5 7 9 10 9 15a9 9 0 0 1-18 0C1 10 5 7 10 0z"/></svg></i><i class="f"><svg viewBox="0 0 20 24" aria-hidden="true"><path d="M10 0c5 7 9 10 9 15a9 9 0 0 1-18 0C1 10 5 7 10 0z"/></svg></i><i class="f"><svg viewBox="0 0 20 24" aria-hidden="true"><path d="M10 0c5 7 9 10 9 15a9 9 0 0 1-18 0C1 10 5 7 10 0z"/></svg></i><i class=""><svg viewBox="0 0 20 24" aria-hidden="true"><path d="M10 0c5 7 9 10 9 15a9 9 0 0 1-18 0C1 10 5 7 10 0z"/></svg></i><i class=""><svg viewBox="0 0 20 24" aria-hidden="true"><path d="M10 0c5 7 9 10 9 15a9 9 0 0 1-18 0C1 10 5 7 10 0z"/></svg></i></span><span class="count" aria-live="polite"><span>4 of 6 stamps. Tap for the next one.</span></span></button>
+</div></section>
+<section class="sec"><div class="wrap">
+<h2>What else is on the bench</h2>
+<ul class="rows">
+<li><h3><a href="/en/projects#klirosi"><span>QR prize draw</span></a></h3><div><span>Entry by phone and a draw on the big screen, for Oli Essence.</span></div><div class="state run"><span>Running</span></div></li><li><h3><a href="/en/projects#iot-simulator"><span>IoT Simulator</span></a></h3><div><span>Set up an automation in the browser and watch it work.</span></div><div class="state run"><span>Running</span></div></li><li><h3><a href="/en/projects#warehouse"><span>Warehouse for small businesses</span></a></h3><div><span>Stock, recipes and reports, with categories the user defines.</span></div><div class="state run"><span>Running</span></div></li><li><h3><a href="/en/projects#dumpanalyzer"><span>DumpAnalyzer</span></a></h3><div><span>Finds out why a Windows computer crashed.</span></div><div class="state run"><span>Running</span></div></li><li><h3><a href="/en/projects#service-assistant"><span>Service Assistant</span></a></h3><div><span>Guides a technician to the fault step by step, with no internet.</span></div><div class="state test"><span>In testing</span></div></li><li><h3><a href="/en/projects#hmi"><span>HMI for old and new machines</span></a></h3><div><span>One operator screen for PLCs of different ages and makes.</span></div><div class="state dev"><span>In development</span></div></li>
+</ul>
+</div></section>
+<section class="know"><div class="wrap">
+<h2>What I’ve worked with</h2>
+<dl>
+<div><dt><span>PLCs and drives</span></dt><dd><span>Siemens S7-1200 and S7-1500 with TIA Portal, Hitachi, CODESYS and Wecon. SINAMICS G120 drives.</span></dd></div>
+<div><dt><span>Screens and SCADA</span></dt><dd><span>WinCC 7.5, WinCC Professional and KTP panels. Alarms, navigation and printing of QR labels.</span></dd></div>
+<div><dt><span>Data and communications</span></dt><dd><span>ibaPDA recordings, Modbus TCP, PROFINET and OPC. Python programs that read the data and send alerts.</span></dd></div>
+<div><dt><span>Applications</span></dt><dd><span>Python with FastAPI, JavaScript and Cloudflare. Much of it was written with the help of AI and tested in practice.</span></dd></div>
+</dl>
+</div></section>
+<section class="end" style="padding-bottom:0"><div class="wrap">
+<h2>Got a question or an idea?</h2>
+<a class="mail" href="mailto:info@ai-automation.gr">info@ai-automation.gr</a>
+</div></section>
+<script type="application/json" id="asks">[[["Μήπως έμεινε πατημένο το κουμπί έκτακτης ανάγκης;", "Is the emergency stop still pressed?"], ["Είναι κλειστές οι πόρτες ασφαλείας;", "Are the safety doors closed?"], ["Είναι ο διακόπτης στο αυτόματο;", "Is the selector switch on automatic?"]], [["Γλιστρά ο τροχός μέτρησης πάνω στο υλικό;", "Is the measuring wheel slipping on the material?"], ["Είναι καθαρός και σφιχτός ο encoder;", "Is the encoder clean and tight?"], ["Άλλαξε η βαθμονόμηση;", "Has the calibration changed?"]], [["Έχει τάση το PLC και είναι σε RUN;", "Does the PLC have power, and is it in RUN?"], ["Ανάβει το λαμπάκι στη θύρα δικτύου;", "Is the light on at the network port?"], ["Έχουν μείνει ίδιες οι διευθύνσεις IP;", "Are the IP addresses unchanged?"]]]</script>
+</main>
+<div class="wrap">
+<footer>
+<span>This site presents projects and experience. It does not sell services.</span>
+<a href="https://pappaskonstantinos.github.io/">Portfolio</a>
+</footer>
+<br>
+</div>
+<script src="/site.js?v=c368ecd4"></script>
+</body>
+</html>

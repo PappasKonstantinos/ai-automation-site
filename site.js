@@ -1,48 +1,5 @@
 (function () {
   var root = document.documentElement;
-  function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
-  function set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
-
-  // Γλώσσα
-  var titles = { el: document.title, en: document.body.dataset.titleEn };
-  function lang(l) {
-    root.lang = l;
-    document.title = titles[l];
-    document.querySelectorAll('.lang button').forEach(function (b) {
-      b.setAttribute('aria-pressed', b.dataset.lang === l);
-    });
-  }
-  document.querySelectorAll('.lang button').forEach(function (b) {
-    b.onclick = function () { set('preferred-language', b.dataset.lang); lang(b.dataset.lang); };
-  });
-  lang(root.lang === 'en' ? 'en' : 'el');
-
-  // Google Analytics: φορτώνει μόνο μετά από συγκατάθεση
-  function analytics() {
-    window.dataLayer = window.dataLayer || [];
-    window.gtag = function () { dataLayer.push(arguments); };
-    gtag('js', new Date());
-    gtag('config', 'G-F1CTEBT5VK');
-    var s = document.createElement('script');
-    s.async = true;
-    s.src = 'https://www.googletagmanager.com/gtag/js?id=G-F1CTEBT5VK';
-    document.head.appendChild(s);
-  }
-  var box = document.querySelector('.cookie');
-  var consent = get('analytics-consent');
-  if (consent === 'yes') analytics();
-  else if (consent !== 'no') box.hidden = false;
-  box.querySelectorAll('button').forEach(function (b) {
-    b.onclick = function () {
-      set('analytics-consent', b.dataset.a);
-      box.hidden = true;
-      if (b.dataset.a === 'yes') analytics();
-    };
-  });
-  document.querySelectorAll('.cookie-open').forEach(function (b) {
-    b.onclick = function (e) { e.preventDefault(); box.hidden = false; box.querySelector('button').focus(); };
-  });
-
   // Φόντο: ίχνη κυκλώματος με παλμούς ρεύματος
   var still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   var bg = document.getElementById('circuit'), g = bg.getContext('2d');
@@ -109,7 +66,7 @@
   function surge(rgb) { if (still) return; boost = 1; head = Math.min(head, 0); for (var i = 0; i < traces.length * .7; i++) setTimeout(spark, Math.random() * 700, rgb); }
   // Κλικ στο φόντο: φεύγει ρεύμα από εκείνο το σημείο
   addEventListener('click', function (ev) {
-    if (still || ev.target.closest('a,button,.hmi,.demo,.rig,.cookie')) return;
+    if (still || ev.target.closest('a,button,.hmi,.demo,.rig')) return;
     for (var i = 0; i < 8; i++) sparks.push({ t: route(ev.clientX, ev.clientY, i), d: 0, c: i % 2 ? '125,211,252' : '61,220,138' });
   });
   function beat(dt) {
