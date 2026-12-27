@@ -534,6 +534,15 @@
             position: relative;
         }
 
+        .save-as-new {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 16px;
+            font-size: 14px;
+            cursor: pointer;
+        }
+
         .connect-btn-container {
             display: none;
             position: absolute;
@@ -1600,8 +1609,8 @@
                 display: block;
             }
 
-            .panel:first-child,
-            .panel:last-child {
+            .container > .panel:first-child,
+            .container > .panel:last-child {
                 position: fixed;
                 top: 0;
                 height: 100vh;
@@ -1612,18 +1621,18 @@
                 transition: transform 0.3s ease;
             }
 
-            .panel:first-child {
+            .container > .panel:first-child {
                 left: 0;
                 transform: translateX(-100%);
             }
 
-            .panel:last-child {
+            .container > .panel:last-child {
                 right: 0;
                 transform: translateX(100%);
             }
 
-            .panel:first-child.open,
-            .panel:last-child.open {
+            .container > .panel:first-child.open,
+            .container > .panel:last-child.open {
                 transform: translateX(0);
             }
 
@@ -1650,13 +1659,46 @@
                 justify-content: center;
             }
 
-            .workspace-controls {
-                flex-direction: column;
-            }
-
             .btn {
                 width: 100%;
                 justify-content: center;
+            }
+
+            /* Κινητό: συμπαγής κεφαλίδα και κουμπιά, ώστε να φαίνεται ο καμβάς */
+            .header {
+                flex-direction: row;
+                padding: 10px 14px;
+                gap: 8px;
+            }
+            .header .btn {
+                width: auto;
+                padding: 8px 12px;
+                font-size: 13px;
+            }
+            .header-controls {
+                gap: 8px;
+            }
+            .container {
+                padding: 12px;
+                height: auto;
+            }
+            .workspace-controls {
+                gap: 8px;
+            }
+            .workspace-controls .btn {
+                width: auto;
+                flex: 1 1 28%;
+                padding: 9px 8px;
+                font-size: 13px;
+            }
+            .workspace-panel {
+                padding: 12px;
+            }
+            .canvas-container {
+                height: 60vh;
+            }
+            .connect-btn-container .btn {
+                width: auto;
             }
         }
     </style>
@@ -1784,7 +1826,7 @@
                     </button>
                 </div>
                 <div class="status-message" id="statusMessage">
-                    <span id="statusText">Ready. Sign in to save projects.</span>
+                    <span>Ready. Sign in to save projects.</span>
                 </div>
             </div>
         </div>
@@ -1945,6 +1987,10 @@
                 <label id="projectDescLabel">Description (optional)</label>
                 <textarea id="projectDesc" placeholder="Describe your IoT setup..."></textarea>
             </div>
+            <label class="save-as-new" id="saveAsNewRow" style="display: none;">
+                <input type="checkbox" id="saveAsNew">
+                <span id="saveAsNewText">Save as a new project</span>
+            </label>
 
             <div class="modal-actions">
                 <button class="btn btn-dark" onclick="closeSaveModal()">
@@ -2201,8 +2247,59 @@
         let simulationInterval = null;
         let componentCounter = 0;
         let currentProjectId = null;
+        let currentProjectInfo = null; // { name, description } του ανοιχτού έργου
         let currentLang = 'en';
         let dataPerSec = 0;
+        let eventCounter = 0; // events που στάλθηκαν από τον τελευταίο μετρητή
+
+        // Σύντομη επιλογή κειμένου ανάλογα με τη γλώσσα
+        function tr(en, gr) {
+            return currentLang === 'en' ? en : gr;
+        }
+
+        function escapeHtml(text) {
+            return String(text).replace(/[&<>"']/g, function(c) {
+                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+            });
+        }
+
+        function connectionErrorText() {
+            return tr('Connection error. Please try again.', 'Σφάλμα σύνδεσης. Δοκιμάστε ξανά.');
+        }
+
+        // Μηνύματα του server στα ελληνικά. Το detail μπορεί να είναι και
+        // λίστα (σφάλματα ελέγχου πεδίων), οπότε τότε δείχνουμε το γενικό.
+        const API_ERRORS_GR = {
+            'Incorrect email or password': 'Λάθος email ή κωδικός',
+            'Email already registered': 'Το email υπάρχει ήδη',
+            'Registration limit reached. Contact admin.': 'Έχει συμπληρωθεί το όριο εγγραφών.',
+            'Too many attempts. Try again later.': 'Πολλές προσπάθειες. Δοκιμάστε ξανά αργότερα.',
+            'Project limit reached (max 3). Delete a project first.': 'Μπορείτε να αποθηκεύσετε μέχρι 3 έργα. Διαγράψτε ένα πρώτα.',
+            'Project is too large': 'Το έργο είναι πολύ μεγάλο',
+            'Project not found': 'Το έργο δεν βρέθηκε',
+            'Current password is incorrect': 'Ο τρέχων κωδικός είναι λάθος',
+            'Invalid or expired reset token': 'Ο σύνδεσμος δεν ισχύει ή έληξε',
+            'Reset token has expired': 'Ο σύνδεσμος έληξε'
+        };
+
+        function apiErrorText(data, fallback) {
+            const detail = data && typeof data.detail === 'string' ? data.detail : '';
+            if (!detail) return fallback;
+            return escapeHtml(currentLang === 'en' ? detail : (API_ERRORS_GR[detail] || detail));
+        }
+
+        // Ληγμένη σύνδεση: καθαρίζει τα στοιχεία και ζητά νέα είσοδο
+        function handleExpiredSession(response) {
+            if (response.status !== 401) return false;
+            localStorage.removeItem('iot_token');
+            localStorage.removeItem('iot_user');
+            updateUIForLoggedOut();
+            closeSaveModal();
+            closeLoadModal();
+            openAuthModal();
+            showAuthAlert(tr('Your session has expired. Please login again.', 'Η σύνδεση έληξε. Συνδεθείτε ξανά.'), 'warning');
+            return true;
+        }
         let currentComponentTab = 'smart-home';
         let selectedComponentIds = []; // up to 2 placed-component ids, in selection order
         let connections = [];
@@ -2327,11 +2424,23 @@
         const CONTROLLER_COMPONENT_IDS = ['plc', 'gateway', 'timer'];
         const COVERED_COMPONENT_IDS = [...TRIGGER_COMPONENT_IDS, ...TARGET_COMPONENT_IDS, ...CONTROLLER_COMPONENT_IDS, ...Object.keys(SENSOR_SLIDER_CONFIG)];
 
+        const PLC_OFF_ACTION = {
+            turnOn: 'turnOff', setHigh: 'setLow', engage: 'disengage', lock: 'unlock',
+            open: 'close', trigger: 'clear', start: 'stop'
+        };
+        const PLC_ONLY_WHEN_ON = ['turnOff', 'setLow', 'disengage', 'unlock', 'close', 'clear', 'stop', 'reset'];
+
+        // Ενέργειες που παίρνουν αριθμό, με τα όρια της τιμής που δείχνουν
+        const VALUE_ACTIONS = {
+            setBrightness: [0, 100], setPosition: [0, 100], setSpeed: [0, 3000], setValue: [0, 100]
+        };
+
         // Looks up every connection whose source/sourceEvent match, evaluates any
         // numeric condition, and executes the action on the target for the ones
         // that pass. Only ever does anything while the simulation is running.
         function fireEvent(componentInstanceId, eventName, value = null) {
             if (!simulationRunning) return;
+            eventCounter++;
 
             connections.forEach(function(conn) {
                 if (conn.source !== componentInstanceId || conn.sourceEvent !== eventName) return;
@@ -2356,7 +2465,18 @@
                 // The raw value (if any) is forwarded as-is — most actions
                 // ignore it (they're simple on/off), but generic value-sink
                 // targets like Display's "setValue" use it directly.
-                executeAction(conn.target, conn.targetAction, value);
+                let action = conn.targetAction;
+
+                // Έξοδος PLC: η σύνδεση ακολουθεί την τιμή, όπως ένα πηνίο.
+                // Όταν το OUT γίνεται OFF εκτελείται η αντίθετη ενέργεια
+                // (turnOn -> turnOff), ενώ μια ενέργεια που ήδη σβήνει
+                // εκτελείται μόνο όταν το OUT είναι ON.
+                if (/^OUT[1-4]changed$/.test(eventName) && !plcTruthy(value)) {
+                    if (PLC_OFF_ACTION[action]) action = PLC_OFF_ACTION[action];
+                    else if (PLC_ONLY_WHEN_ON.includes(action)) return;
+                }
+
+                executeAction(conn.target, action, value, !!conn.condition);
             });
         }
 
@@ -2538,7 +2658,7 @@
                 state.timerPhase = 'running';
                 state.on = true;
                 updateComponentVisual(componentId);
-                fireEvent(componentId, 'elapsed');
+                fireEvent(componentId, 'elapsed', state.on);
             }, durationMs);
             timerHandles[componentId] = { id: handle, type: 'timeout' };
         }
@@ -2551,7 +2671,7 @@
                 state.timerPhase = 'idle';
                 state.on = false;
                 updateComponentVisual(componentId);
-                fireEvent(componentId, 'elapsed');
+                fireEvent(componentId, 'elapsed', state.on);
             }, durationMs);
             timerHandles[componentId] = { id: handle, type: 'timeout' };
         }
@@ -2562,7 +2682,7 @@
                 if (!state) return;
                 state.on = !state.on;
                 updateComponentVisual(componentId);
-                fireEvent(componentId, 'tick');
+                fireEvent(componentId, 'tick', state.on);
             }, durationMs);
             timerHandles[componentId] = { id: handle, type: 'interval' };
         }
@@ -2634,12 +2754,12 @@
                     state.timerPhase = 'running';
                     state.on = true; // on immediately
                     updateComponentVisual(componentId);
-                    fireEvent(componentId, 'tick');
+                    fireEvent(componentId, 'tick', state.on);
                 } else if (config.mode === 'cyclic') {
                     state.timerPhase = 'cyclicRunning';
                     state.on = true; // first half-cycle is ON
                     updateComponentVisual(componentId);
-                    fireEvent(componentId, 'tick');
+                    fireEvent(componentId, 'tick', state.on);
                     startCyclicInterval(componentId, durationMs);
                 }
                 return;
@@ -3055,7 +3175,7 @@
         // refreshes its visual. Every action this pass maps onto a single
         // boolean (`on`) — there's no value pipeline for actions yet (e.g.
         // setBrightness/setSpeed just flip the component "active").
-        function executeAction(componentInstanceId, actionName, value = null) {
+        function executeAction(componentInstanceId, actionName, value = null, isThreshold = false) {
             if (!simulationRunning) return;
 
             const inst = getComponentInstanceById(componentInstanceId);
@@ -3097,6 +3217,22 @@
                 if (!state.plcInputs) state.plcInputs = getDefaultPlcInputs();
                 state.plcInputs[actionName.slice(3)] = value;
                 state.lastAction = actionName;
+                return;
+            }
+
+            // Αριθμός χωρίς όριο (π.χ. slider -> setSpeed): κράτα και δείξε την τιμή.
+            // Με όριο (π.χ. > 30) η τιμή είναι μόνο η αφορμή, άρα απλό ON.
+            state.level = null;
+            if (VALUE_ACTIONS[actionName] && !isThreshold && (typeof value === 'number' || typeof value === 'boolean')) {
+                if (typeof value === 'number') {
+                    const range = VALUE_ACTIONS[actionName];
+                    state.level = Math.min(range[1], Math.max(range[0], value));
+                    state.on = state.level > 0;
+                } else {
+                    state.on = value;
+                }
+                state.lastAction = actionName;
+                updateComponentVisual(componentInstanceId);
                 return;
             }
 
@@ -3219,7 +3355,9 @@
             };
 
             const label = stateLabels[inst.componentId];
-            if (label) {
+            if (typeof state.level === 'number') {
+                valueDiv.textContent = state.level + (inst.unit || '');
+            } else if (label) {
                 valueDiv.textContent = label[currentLang] || label.en;
             }
         }
@@ -3315,6 +3453,18 @@
                 el.classList.remove('active', 'pressed');
                 const sliderWrap = el.querySelector('.sim-slider-wrap');
                 if (sliderWrap) sliderWrap.style.display = 'block';
+            });
+
+            // Οι αισθητήρες στέλνουν την τιμή που δείχνουν ήδη στην εκκίνηση,
+            // αλλιώς PLC και οθόνες δεν ξέρουν τίποτα μέχρι να κουνηθεί ο slider.
+            placedComponents.forEach(function(comp) {
+                const cfg = SENSOR_SLIDER_CONFIG[comp.componentId];
+                const el = cfg && document.getElementById(comp.id);
+                if (!el) return;
+                const val = parseFloat(el.querySelector('.sim-slider').value);
+                el.querySelector('.placed-value').textContent = val + comp.unit;
+                fireEvent(comp.id, cfg.event, val);
+                updateSensorConditionGlow(comp.id, cfg.event, val);
             });
 
             // Every placed PLC starts its own independent scan-cycle
@@ -3685,25 +3835,51 @@
         });
 
         // ==================== SCENARIO DEFINITIONS ====================
+        // Κάθε σενάριο έχει τα εξαρτήματα, το script του PLC και τις συνδέσεις
+        // (δείκτης πηγής, event, δείκτης στόχου, ενέργεια), έτοιμο για Start.
         const scenarios = {
-            warehouse: [
-                { type: 'plc', x: 300, y: 200 },
-                { type: 'temp-sensor', x: 100, y: 150 },
-                { type: 'humidity-sensor', x: 100, y: 250 },
-                { type: 'gateway', x: 500, y: 200 }
-            ],
-            temperature: [
-                { type: 'temp-sensor', x: 100, y: 180 },
-                { type: 'plc', x: 300, y: 180 },
-                { type: 'motor', x: 500, y: 120 },
-                { type: 'alarm', x: 500, y: 240 }
-            ],
-            inventory: [
-                { type: 'motion-sensor', x: 100, y: 150 },
-                { type: 'plc', x: 300, y: 150 },
-                { type: 'gateway', x: 500, y: 150 },
-                { type: 'alarm', x: 300, y: 280 }
-            ]
+            warehouse: {
+                components: [
+                    { type: 'temp-sensor', x: 20, y: 10 },
+                    { type: 'humidity-sensor', x: 20, y: 205 },
+                    { type: 'plc', x: 270, y: 110, script: '// Temp > 30 / Humidity > 70\nOUT1 = IN1 > 30 OR IN2 > 70' },
+                    { type: 'alarm', x: 500, y: 20 },
+                    { type: 'gateway', x: 500, y: 215 }
+                ],
+                connections: [
+                    [0, 'temperatureChanged', 2, 'setIN1'],
+                    [1, 'humidityChanged', 2, 'setIN2'],
+                    [2, 'OUT1changed', 3, 'trigger'],
+                    [2, 'OUT1changed', 4, 'publish']
+                ]
+            },
+            temperature: {
+                components: [
+                    { type: 'temp-sensor', x: 20, y: 110 },
+                    { type: 'plc', x: 270, y: 110, script: '// ON > 28, OFF < 24\nIF IN1 > 28 THEN\n  OUT1 = ON\nEND IF\nIF IN1 < 24 THEN\n  OUT1 = OFF\nEND IF\n// Alarm > 40\nOUT2 = IN1 > 40' },
+                    { type: 'motor', x: 500, y: 20 },
+                    { type: 'alarm', x: 500, y: 215 }
+                ],
+                connections: [
+                    [0, 'temperatureChanged', 1, 'setIN1'],
+                    [1, 'OUT1changed', 2, 'start'],
+                    [1, 'OUT2changed', 3, 'trigger']
+                ]
+            },
+            inventory: {
+                components: [
+                    { type: 'motion-sensor', x: 20, y: 110 },
+                    { type: 'plc', x: 270, y: 110, script: 'OUT1 = IN1' },
+                    { type: 'gateway', x: 500, y: 20 },
+                    { type: 'alarm', x: 500, y: 215 }
+                ],
+                connections: [
+                    [0, 'motionDetected', 1, 'setIN1'],
+                    [0, 'motionCleared', 1, 'setIN1'],
+                    [1, 'OUT1changed', 2, 'publish'],
+                    [1, 'OUT1changed', 3, 'trigger']
+                ]
+            }
         };
 
         // ==================== TRANSLATIONS ====================
@@ -3862,9 +4038,12 @@
 
         // ==================== INITIALIZATION ====================
         document.addEventListener('DOMContentLoaded', function() {
+            currentLang = detectLanguage();
+            applyTranslations();
             checkAuth();
             renderComponents();
             updateStats();
+            restoreDraft();
             checkBackendStatus(); // Initial check
             setInterval(checkBackendStatus, 30000); // Check every 30 seconds
 			checkResetToken();
@@ -3923,14 +4102,31 @@
         function updateStatusMessage() {
             const msg = document.getElementById('statusMessage');
             const t = translations[currentLang];
-            
-            if (!currentUser) {
-                msg.innerHTML = `<span id="statusText">${t.statusText}</span>`;
-            } else if (simulationRunning) {
-                msg.innerHTML = `<span style="color: #10b981;">● Simulation running...</span>`;
+            let text, color;
+
+            if (simulationRunning) {
+                text = tr('● Simulation running. Click switches, move sliders.', '● Η προσομοίωση τρέχει. Πάτησε διακόπτες, κούνησε sliders.');
+                color = '#10b981';
+            } else if (selectedComponentIds.length === 1) {
+                text = tr('Select a second component to connect them.', 'Επίλεξε και δεύτερο εξάρτημα για να τα συνδέσεις.');
+                color = '#06b6d4';
+            } else if (placedComponents.length >= 2 && connections.length === 0) {
+                text = tr('Click two components to connect them.', 'Πάτησε δύο εξαρτήματα για να τα συνδέσεις.');
+                color = '#06b6d4';
+            } else if (connections.length > 0) {
+                text = tr('● Ready. Press Start.', '● Έτοιμο. Πάτησε Έναρξη.');
+                color = '#06b6d4';
+            } else if (!currentUser) {
+                text = t.statusText;
+                color = '';
             } else {
-                msg.innerHTML = `<span style="color: #06b6d4;">● Ready</span>`;
+                text = tr('● Ready', '● Έτοιμο');
+                color = '#06b6d4';
             }
+
+            msg.innerHTML = '<span></span>';
+            msg.firstChild.textContent = text;
+            msg.firstChild.style.color = color;
         }
 
         // ==================== BACKEND STATUS CHECK ====================
@@ -4013,8 +4209,24 @@
         }
 
         // ==================== LANGUAGE SWITCHING ====================
+        // Αποθηκευμένη επιλογή, αλλιώς η γλώσσα της σελίδας από όπου ήρθε,
+        // αλλιώς η γλώσσα του browser.
+        function detectLanguage() {
+            try {
+                const saved = localStorage.getItem('iot_lang');
+                if (saved === 'en' || saved === 'gr') return saved;
+            } catch (e) {}
+            if (document.referrer.indexOf(location.origin + '/') === 0) {
+                const path = new URL(document.referrer).pathname;
+                if (/^\/en(\/|$)/.test(path)) return 'en';
+                if (path.indexOf('/iot-simulator') !== 0) return 'gr';
+            }
+            return /^el/i.test(navigator.language || '') ? 'gr' : 'en';
+        }
+
         function toggleLanguage() {
             currentLang = currentLang === 'en' ? 'gr' : 'en';
+            try { localStorage.setItem('iot_lang', currentLang); } catch (e) {}
             applyTranslations();
             renderComponents();
             
@@ -4026,10 +4238,14 @@
                     const element = document.getElementById(comp.id);
                     if (element) {
                         element.querySelector('.placed-name').textContent = compData.name;
+                        if (SENSOR_SLIDER_CONFIG[comp.componentId]) setSensorModeUI(element, !!sensorAutoIntervals[comp.id]);
+                        else if (simulationRunning && componentRuntimeState[comp.id]) updateComponentVisual(comp.id);
                     }
                 }
             });
             
+            renderConnectionsList();
+
             // Update backend status text
             checkBackendStatus();
         }
@@ -4037,6 +4253,10 @@
         function applyTranslations() {
             const t = translations[currentLang];
             
+            document.documentElement.lang = currentLang === 'gr' ? 'el' : 'en';
+            document.getElementById('saveAsNewText').textContent = tr('Save as a new project', 'Αποθήκευση ως νέο έργο');
+            document.getElementById('projectName').placeholder = tr('My IoT Project', 'Το έργο μου');
+            document.getElementById('projectDesc').placeholder = tr('Describe your IoT setup...', 'Λίγα λόγια για το έργο...');
             document.getElementById('headerTitle').textContent = t.headerTitle;
             document.getElementById('langText').textContent = t.langText;
             document.getElementById('homeText').textContent = currentLang === 'gr' ? 'Αρχική' : 'Home';
@@ -4379,7 +4599,8 @@
                 name: compData.name,
                 icon: compData.icon,
                 type: compData.type,
-                unit: compData.unit,
+                // Χωρίς μονάδα έδειχνε «0null», και ο Timer «IDLEs»
+                unit: (compData.id === 'timer' ? '' : compData.unit) || '',
                 x: x,
                 y: y,
                 value: getInitialValue(compData)
@@ -4406,14 +4627,18 @@
 
             placedComponents.push(component);
             renderPlacedComponent(component);
+            document.getElementById('canvasPlaceholder').style.display = 'none';
             updateStats();
+            updateStatusMessage();
+            return component;
         }
 
         function getInitialValue(compData) {
             // Neutral placeholder before Display has ever received a value
             // (no connection yet, or simulation not started) — same "—" used
             // by updateDisplayVisual() once the simulation is running.
-            if (compData.id === 'display') return '—';
+            if (compData.id === 'display' || MOMENTARY_COMPONENT_IDS.includes(compData.id)) return '—';
+            if (compData.unit === null && compData.type !== 'output') return 'OFF';
             switch (compData.type) {
                 case 'sensor':
                     if (compData.id === 'temp-sensor') return '22';
@@ -4445,7 +4670,7 @@
             const sliderHtml = sliderCfg ?
                 `<div class="sim-slider-wrap" style="display:none;">
                     <button type="button" class="sensor-mode-toggle">${currentLang === 'en' ? '🎚️ Manual' : '🎚️ Χειροκίνητο'}</button>
-                    <input type="range" class="sim-slider" min="${sliderCfg.min}" max="${sliderCfg.max}" step="${sliderCfg.step}" value="${(sliderCfg.min + sliderCfg.max) / 2}">
+                    <input type="range" class="sim-slider" min="${sliderCfg.min}" max="${sliderCfg.max}" step="${sliderCfg.step}" value="${component.value}">
                 </div>` : '';
 
             // Timer's mode/duration/unit settings — always available (not
@@ -4608,28 +4833,23 @@
             // alongside 'pressed' so any connection saved before this change
             // (back when Button only had a single 'press' event) keeps firing.
             if (MOMENTARY_COMPONENT_IDS.includes(component.componentId)) {
-                div.addEventListener('mousedown', function(e) {
+                const press = function(e, releaseEvents) {
                     if (!simulationRunning) return;
                     if (e.target.classList.contains('component-remove')) return;
                     flashComponent(component.id);
-                    fireEvent(component.id, 'pressed');
-                    if (component.componentId === 'button') fireEvent(component.id, 'press');
-                });
-                div.addEventListener('mouseup', function(e) {
-                    if (!simulationRunning) return;
-                    fireEvent(component.id, 'released');
-                });
-                div.addEventListener('touchstart', function(e) {
-                    if (!simulationRunning) return;
-                    if (e.target.classList.contains('component-remove')) return;
-                    flashComponent(component.id);
-                    fireEvent(component.id, 'pressed');
-                    if (component.componentId === 'button') fireEvent(component.id, 'press');
-                }, { passive: true });
-                div.addEventListener('touchend', function(e) {
-                    if (!simulationRunning) return;
-                    fireEvent(component.id, 'released');
-                });
+                    fireEvent(component.id, 'pressed', true);
+                    if (component.componentId === 'button') fireEvent(component.id, 'press', true);
+
+                    // Στο document, ώστε το «released» να έρθει και όταν το
+                    // δάχτυλο ή το ποντίκι αφεθεί έξω από το μπουτόν.
+                    const release = function() {
+                        releaseEvents.forEach(ev => document.removeEventListener(ev, release, true));
+                        fireEvent(component.id, 'released', false);
+                    };
+                    releaseEvents.forEach(ev => document.addEventListener(ev, release, true));
+                };
+                div.addEventListener('mousedown', function(e) { if (e.button === 0) press(e, ['mouseup']); });
+                div.addEventListener('touchstart', function(e) { press(e, ['touchend', 'touchcancel']); }, { passive: true });
             }
 
             makeDraggable(div);
@@ -4639,12 +4859,35 @@
         function makeDraggable(element) {
             let pos1 = 0, pos2 = 0, pos3 = 0, pos4 = 0;
 
+            // Μέχρι 6px είναι κλικ και όχι σύρσιμο, αλλιώς ένα πάτημα στην
+            // αφή δεν θα έφτανε ποτέ στην επιλογή ή στον διακόπτη.
+            const DRAG_THRESHOLD_PX = 6;
+            let startX = 0, startY = 0, moved = false;
+
+            // Το κλικ που ακολουθεί ένα σύρσιμο δεν μετράει ως πάτημα
+            element.addEventListener('click', function(e) {
+                if (moved) {
+                    moved = false;
+                    e.stopImmediatePropagation();
+                    e.stopPropagation();
+                }
+            }, true);
+
+            function dragAllowed() {
+                // Ένα μπουτόν που κρατιέται πατημένο δεν μετακινείται
+                const comp = getComponentInstanceById(element.id);
+                return !(simulationRunning && comp && MOMENTARY_COMPONENT_IDS.includes(comp.componentId));
+            }
+
             element.onmousedown = dragMouseDown;
             element.addEventListener('touchstart', dragTouchStart, { passive: false });
 
             function beginDrag(clientX, clientY) {
                 pos3 = clientX;
                 pos4 = clientY;
+                startX = clientX;
+                startY = clientY;
+                moved = false;
 
                 // .placed-component has `transition: all 0.3s` for its hover/active/
                 // selected glow effects. That transition also applies to top/left,
@@ -4663,6 +4906,10 @@
             // touch move handlers below so they stay in exact sync (same math,
             // same drag-lag fix) instead of two parallel implementations.
             function moveTo(clientX, clientY) {
+                if (!dragAllowed()) return;
+                if (!moved && Math.hypot(clientX - startX, clientY - startY) < DRAG_THRESHOLD_PX) return;
+                moved = true;
+
                 pos1 = pos3 - clientX;
                 pos2 = pos4 - clientY;
                 pos3 = clientX;
@@ -4731,11 +4978,16 @@
                 moveTo(touch.clientX, touch.clientY);
             }
 
-            function closeTouchDragElement() {
+            function closeTouchDragElement(e) {
                 document.removeEventListener('touchmove', touchDrag, { passive: false });
                 document.removeEventListener('touchend', closeTouchDragElement);
                 document.removeEventListener('touchcancel', closeTouchDragElement);
                 element.style.transition = '';
+
+                // Το preventDefault() στο touchstart ακυρώνει το κλικ του
+                // browser, οπότε ένα απλό άγγιγμα το στέλνουμε εμείς.
+                if (e.type === 'touchend' && !moved) element.click();
+                moved = false;
             }
         }
 
@@ -4777,6 +5029,43 @@
             }
         }
 
+        // ==================== PNG EXPORT ====================
+        async function exportToPNG() {
+            if (placedComponents.length === 0) {
+                showAlert(tr('Add components first', 'Προσθέστε εξαρτήματα πρώτα'), 'warning');
+                return;
+            }
+
+            const canvas = document.getElementById('canvas');
+
+            try {
+                const image = await html2canvas(canvas, {
+                    backgroundColor: '#0f1923',
+                    scale: 2,
+                    // Όλο το σχέδιο, και όσο δεν χωράει στην οθόνη
+                    width: canvas.scrollWidth,
+                    height: canvas.scrollHeight,
+                    ignoreElements: el => el.classList.contains('component-remove') || el.classList.contains('canvas-placeholder'),
+                    onclone: doc => {
+                        const c = doc.getElementById('canvas');
+                        c.style.overflow = 'visible';
+                        c.style.width = canvas.scrollWidth + 'px';
+                        c.style.height = canvas.scrollHeight + 'px';
+                    }
+                });
+
+                const link = document.createElement('a');
+                link.download = 'iot-setup-' + Date.now() + '.png';
+                link.href = image.toDataURL();
+                link.click();
+
+                showAlert(tr('PNG exported!', 'Η εικόνα κατέβηκε!'), 'success');
+            } catch (error) {
+                showAlert(tr('Export failed. Please try again.', 'Η εξαγωγή απέτυχε. Δοκιμάστε ξανά.'), 'error');
+                console.error('Export error:', error);
+            }
+        }
+
         // ==================== CUSTOM CONFIRM MODAL ====================
         // Same visual pattern as the other .modal/.modal-content dialogs in
         // this file. Used by clearCanvas() instead of native confirm(),
@@ -4802,18 +5091,19 @@
             }
         }
 
-        async function clearCanvas() {
-            if (placedComponents.length === 0) return;
+        // Επιστρέφει false αν ο χρήστης πάτησε Άκυρο, ώστε όποιος την κάλεσε
+        // (σενάριο, φόρτωση έργου) να μη συνεχίσει πάνω στα παλιά.
+        async function clearCanvas(message) {
+            if (placedComponents.length === 0) {
+                currentProjectId = null;
+                currentProjectInfo = null;
+                return true;
+            }
 
-            const msg = currentLang === 'en' ?
-                'Clear all components?' :
-                'Καθαρισμός όλων των εξαρτημάτων;';
+            if (!(await customConfirm(message || tr('Clear all components?', 'Καθαρισμός όλων των εξαρτημάτων;')))) return false;
 
-            // Native confirm() replaced with the in-page customConfirm()
-            // modal below — native dialogs can behave unpredictably in
-            // mobile browsers/WebViews. Same message, same OK/Cancel logic.
-            if (!(await customConfirm(msg))) return;
-
+            currentProjectId = null;
+            currentProjectInfo = null;
             placedComponents = [];
             selectedComponentIds = [];
             connections = [];
@@ -4824,6 +5114,8 @@
             if (simulationRunning) {
                 toggleSimulation();
             }
+            updateStatusMessage();
+            return true;
         }
 
         // ==================== SELECTION ====================
@@ -4843,22 +5135,16 @@
                 }
             }
 
-            const isMultiSelect = event.ctrlKey || event.metaKey || event.shiftKey;
-
-            if (isMultiSelect) {
-                if (selectedComponentIds.includes(componentId)) {
-                    // Clicking an already-selected component with the modifier held: deselect it.
-                    selectedComponentIds = selectedComponentIds.filter(id => id !== componentId);
-                } else {
-                    selectedComponentIds.push(componentId);
-                    if (selectedComponentIds.length > 2) {
-                        // Max 2 at a time: drop the oldest selection.
-                        selectedComponentIds.shift();
-                    }
-                }
+            // Κλικ ή άγγιγμα σε δύο εξαρτήματα τα επιλέγει για σύνδεση, χωρίς
+            // Ctrl. Δεύτερο κλικ στο ίδιο το αποεπιλέγει.
+            if (selectedComponentIds.includes(componentId)) {
+                selectedComponentIds = selectedComponentIds.filter(id => id !== componentId);
             } else {
-                // Plain click: select only this component.
-                selectedComponentIds = [componentId];
+                selectedComponentIds.push(componentId);
+                if (selectedComponentIds.length > 2) {
+                    // Max 2 at a time: drop the oldest selection.
+                    selectedComponentIds.shift();
+                }
             }
 
             updateSelectionUI();
@@ -4881,6 +5167,7 @@
                 const el = document.getElementById(c.id);
                 if (el) el.classList.toggle('selected', selectedComponentIds.includes(c.id));
             });
+            updateStatusMessage();
 
             updateConnectButtonState();
         }
@@ -4939,8 +5226,68 @@
             OUT3changed: 'OUT3 Changed', OUT4changed: 'OUT4 Changed'
         };
 
+        const IDENTIFIER_LABELS_GR = {
+            temperatureChanged: 'Αλλαγή θερμοκρασίας',
+            humidityChanged: 'Αλλαγή υγρασίας',
+            value: 'Αλλαγή τιμής',
+            powerReading: 'Μέτρηση ισχύος',
+            stateChanged: 'Αλλαγή κατάστασης',
+            motionDetected: 'Εντοπισμός κίνησης',
+            motionCleared: 'Τέλος κίνησης',
+            objectDetected: 'Εντοπισμός αντικειμένου',
+            objectCleared: 'Απομάκρυνση αντικειμένου',
+            pressed: 'Πάτημα',
+            press: 'Πάτημα',
+            released: 'Άφημα',
+            turnedOn: 'Άνοιγμα (ON)',
+            turnedOff: 'Κλείσιμο (OFF)',
+            high: 'Σήμα HIGH',
+            low: 'Σήμα LOW',
+            locked: 'Κλείδωμα',
+            unlocked: 'Ξεκλείδωμα',
+            tick: 'Παλμός',
+            elapsed: 'Λήξη χρόνου',
+            messageReceived: 'Λήψη μηνύματος',
+            targetReached: 'Επίτευξη στόχου',
+            triggered: 'Ενεργοποίηση συναγερμού',
+            cleared: 'Καθαρισμός συναγερμού',
+            OUT1changed: 'Αλλαγή OUT1',
+            OUT2changed: 'Αλλαγή OUT2',
+            OUT3changed: 'Αλλαγή OUT3',
+            OUT4changed: 'Αλλαγή OUT4',
+            setIN1: 'Εγγραφή στο IN1',
+            setIN2: 'Εγγραφή στο IN2',
+            setIN3: 'Εγγραφή στο IN3',
+            setIN4: 'Εγγραφή στο IN4',
+            turnOn: 'Άναμμα (ON)',
+            turnOff: 'Σβήσιμο (OFF)',
+            toggle: 'Εναλλαγή',
+            start: 'Εκκίνηση',
+            stop: 'Διακοπή',
+            reset: 'Επαναφορά',
+            open: 'Άνοιγμα',
+            close: 'Κλείσιμο',
+            lock: 'Κλείδωμα',
+            unlock: 'Ξεκλείδωμα',
+            trigger: 'Ενεργοποίηση',
+            clear: 'Καθαρισμός',
+            engage: 'Όπλιση',
+            disengage: 'Απόπλιση',
+            setHigh: 'Θέση σε HIGH',
+            setLow: 'Θέση σε LOW',
+            setSpeed: 'Ρύθμιση ταχύτητας',
+            setBrightness: 'Ρύθμιση φωτεινότητας',
+            setPosition: 'Ρύθμιση θέσης',
+            setValue: 'Εμφάνιση/ρύθμιση τιμής',
+            setState: 'Ρύθμιση κατάστασης',
+            setOutput: 'Ενεργοποίηση εξόδου',
+            setTarget: 'Ρύθμιση στόχου',
+            publish: 'Δημοσίευση'
+        };
+
         function humanizeIdentifier(str) {
             if (!str) return '';
+            if (currentLang === 'gr' && IDENTIFIER_LABELS_GR[str]) return IDENTIFIER_LABELS_GR[str];
             if (PLC_IO_LABELS[str]) return PLC_IO_LABELS[str];
             const spaced = str.replace(/([A-Z])/g, ' $1');
             return spaced.charAt(0).toUpperCase() + spaced.slice(1);
@@ -4972,7 +5319,7 @@
                 const bothComp = pendingConnection.bothIsA ? aInst : bInst;
                 document.getElementById('bothRoleQuestion').textContent = currentLang === 'en'
                     ? `Which role does ${bothComp.name} play in this connection?`
-                    : `Ποιος ρόλος παίζει το ${bothComp.name} σε αυτή τη σύνδεση;`;
+                    : `Τι ρόλο παίζει το «${bothComp.name}» σε αυτή τη σύνδεση;`;
                 bothGroup.style.display = 'block';
             } else {
                 bothGroup.style.display = 'none';
@@ -5077,7 +5424,7 @@
             const tgtName = targetInst ? targetInst.name : '...';
             const actionLabelText = currentLang === 'en'
                 ? `...then ${tgtName} will...`
-                : `...τότε το ${tgtName} θα...`;
+                : `...τότε στο «${tgtName}»:`;
             document.getElementById('onActionLabel').textContent = actionLabelText;
             document.getElementById('offActionLabel').textContent = actionLabelText;
 
@@ -5119,7 +5466,7 @@
                 const tgtName = targetInst ? targetInst.name : '...';
                 label.textContent = currentLang === 'en'
                     ? `When ${srcName} does ${humanizeIdentifier(eventName)} → ${tgtName} will...`
-                    : `Όταν το ${srcName} κάνει ${humanizeIdentifier(eventName)} → το ${tgtName} θα...`;
+                    : `${srcName}: ${humanizeIdentifier(eventName)} → ${tgtName}:`;
             });
         }
 
@@ -5205,7 +5552,7 @@
 
             label.textContent = currentLang === 'en'
                 ? `When ${sourceInst.name} does...`
-                : `Όταν το ${sourceInst.name} κάνει...`;
+                : `Όταν στο «${sourceInst.name}» συμβεί...`;
         }
 
         function populateActionDropdown() {
@@ -5242,7 +5589,7 @@
 
                 label.textContent = currentLang === 'en'
                     ? `...then ${targetInst.name} will ${humanizeIdentifier(actions[0]).toLowerCase()}`
-                    : `...τότε το ${targetInst.name} θα κάνει ${humanizeIdentifier(actions[0])}`;
+                    : `...τότε στο «${targetInst.name}»: ${humanizeIdentifier(actions[0])}`;
                 return;
             }
 
@@ -5262,7 +5609,7 @@
 
             label.textContent = currentLang === 'en'
                 ? `...then ${targetInst.name} will...`
-                : `...τότε το ${targetInst.name} θα...`;
+                : `...τότε στο «${targetInst.name}»:`;
         }
 
         function onEventChange() {
@@ -5510,6 +5857,12 @@
                 const prefix = polarity ? `${polarity}: ` : '';
                 const valueWord = currentLang === 'en' ? 'value' : 'τιμή';
                 return `${prefix}${valueWord} ${conn.condition.operator} ${conn.condition.value} → ${actionLabel}`;
+            }
+
+            // Έξοδος PLC: δείξε και τις δύο ενέργειες που θα εκτελεστούν
+            const plcOut = /^(OUT[1-4])changed$/.exec(conn.sourceEvent);
+            if (plcOut && PLC_OFF_ACTION[conn.targetAction]) {
+                return `${plcOut[1]}: ON → ${actionLabel}, OFF → ${humanizeIdentifier(PLC_OFF_ACTION[conn.targetAction])}`;
             }
 
             // No condition at all (unconditional forward, e.g. a sensor
@@ -5838,7 +6191,8 @@
             if (simulationRunning) {
                 startBtn.style.display = 'none';
                 stopBtn.style.display = 'flex';
-                simulationInterval = setInterval(updateSimulation, 1500);
+                simulationInterval = setInterval(updateSimulation, 1000);
+                eventCounter = 0;
                 startEngineSimulation();
             } else {
                 startBtn.style.display = 'flex';
@@ -5855,53 +6209,11 @@
             updateStatusMessage();
         }
 
+        // Πόσα events στάλθηκαν το τελευταίο δευτερόλεπτο. Οι τιμές των
+        // εξαρτημάτων έρχονται από τη μηχανή προσομοίωσης (fireEvent).
         function updateSimulation() {
-            let dataPoints = 0;
-
-            placedComponents.forEach(comp => {
-                // Triggers/sensors/targets are now driven live by the simulation
-                // engine (fireEvent/executeAction) instead of this random tick.
-                if (COVERED_COMPONENT_IDS.includes(comp.componentId)) return;
-
-                const element = document.getElementById(comp.id);
-                if (!element) return;
-
-                element.classList.add('active');
-
-                // Update value based on component type
-                if (comp.type === 'sensor') {
-                    if (comp.componentId === 'temp-sensor') {
-                        comp.value = (18 + Math.random() * 10).toFixed(1);
-                        dataPoints++;
-                    } else if (comp.componentId === 'humidity-sensor') {
-                        comp.value = (35 + Math.random() * 30).toFixed(0);
-                        dataPoints++;
-                    } else if (comp.componentId === 'motion-sensor') {
-                        comp.value = Math.random() > 0.6 ? 'ON' : 'OFF';
-                        dataPoints++;
-                    }
-                } else if (comp.type === 'actuator') {
-                    comp.value = (Math.random() * 100).toFixed(0);
-                    dataPoints++;
-                } else if (comp.type === 'controller' || comp.type === 'gateway') {
-                    comp.value = Math.random() > 0.2 ? 'ACTIVE' : 'IDLE';
-                    dataPoints++;
-                } else if (comp.type === 'output') {
-                    comp.value = Math.random() > 0.8 ? 'ALERT' : 'OK';
-                    dataPoints++;
-                }
-                
-                const valueDiv = element.querySelector('.placed-value');
-                if (valueDiv) {
-                    valueDiv.textContent = comp.value + comp.unit;
-                }
-                
-                setTimeout(() => {
-                    element.classList.remove('active');
-                }, 700);
-            });
-            
-            dataPerSec = dataPoints;
+            dataPerSec = eventCounter;
+            eventCounter = 0;
             document.getElementById('dataSecCount').textContent = dataPerSec;
         }
 
@@ -5913,30 +6225,32 @@
             // re-render in here (rather than duplicating the call at each of
             // those sites) guarantees it always stays in sync.
             renderConnectionsList();
+            updateStatusMessage();
         }
 
         // ==================== SCENARIOS ====================
         async function loadScenario(type) {
-            if (placedComponents.length > 0) {
-                const msg = currentLang === 'en' ?
-                    'This will clear current components. Continue?' :
-                    'Θα διαγραφούν τα τρέχοντα εξαρτήματα. Συνέχεια;';
+            if (!(await clearCanvas(tr('This will clear current components. Continue?', 'Θα διαγραφούν τα τρέχοντα εξαρτήματα. Συνέχεια;')))) return;
 
-                if (!confirm(msg)) return;
-            }
-
-            // clearCanvas() is async (custom confirm modal) — must be awaited
-            // so the scenario's components aren't added before/regardless of
-            // whether the user actually confirms the clear.
-            await clearCanvas();
-
-            const scenarioComponents = scenarios[type];
-            scenarioComponents.forEach(sc => {
+            const scenario = scenarios[type];
+            const placed = scenario.components.map(sc => {
                 const compData = componentTypes[currentLang].find(c => c.id === sc.type);
-                if (compData) {
-                    addComponent(compData, sc.x, sc.y);
-                }
+                return addComponent(compData, sc.x, sc.y, null, null, sc.script);
             });
+            scenario.connections.forEach(([source, sourceEvent, target, targetAction]) => {
+                connections.push({
+                    id: 'conn-' + (++connectionCounter),
+                    source: placed[source].id,
+                    sourceEvent,
+                    target: placed[target].id,
+                    targetAction,
+                    condition: null
+                });
+            });
+
+            updateStats();
+            updateStatusMessage();
+            closeAllPanels();
         }
 
         // ==================== AUTHENTICATION ====================
@@ -5969,7 +6283,7 @@
             const password = document.getElementById('loginPassword').value;
             
             if (!email || !password) {
-                showAuthAlert('Please fill all fields', 'error');
+                showAuthAlert(tr('Please fill all fields', 'Συμπληρώστε όλα τα πεδία'), 'error');
                 return;
             }
             
@@ -5994,10 +6308,10 @@
                     
                     showAlert(currentLang === 'en' ? 'Login successful!' : 'Επιτυχής σύνδεση!', 'success');
                 } else {
-                    showAuthAlert(data.detail || 'Login failed', 'error');
+                    showAuthAlert(apiErrorText(data, tr('Login failed', 'Η σύνδεση απέτυχε')), 'error');
                 }
             } catch (error) {
-                showAuthAlert('Connection error. Please try again.', 'error');
+                showAuthAlert(connectionErrorText(), 'error');
                 console.error('Login error:', error);
             }
         }
@@ -6009,12 +6323,12 @@
             const newsletterOptIn = document.getElementById('newsletterOptIn').checked;
             
             if (!email || !password || !fullName) {
-                showAuthAlert('Please fill all fields', 'error');
+                showAuthAlert(tr('Please fill all fields', 'Συμπληρώστε όλα τα πεδία'), 'error');
                 return;
             }
             
             if (password.length < 6) {
-                showAuthAlert('Password must be at least 6 characters', 'error');
+                showAuthAlert(tr('Password must be at least 6 characters', 'Ο κωδικός πρέπει να έχει τουλάχιστον 6 χαρακτήρες'), 'error');
                 return;
             }
             
@@ -6039,10 +6353,10 @@
                         document.getElementById('loginEmail').value = email;
                     }, 1500);
                 } else {
-                    showAuthAlert(data.detail || 'Registration failed', 'error');
+                    showAuthAlert(apiErrorText(data, tr('Registration failed. Check your email.', 'Η εγγραφή απέτυχε. Ελέγξτε το email σας.')), 'error');
                 }
             } catch (error) {
-                showAuthAlert('Connection error. Please try again.', 'error');
+                showAuthAlert(connectionErrorText(), 'error');
                 console.error('Signup error:', error);
             }
         }
@@ -6155,12 +6469,10 @@
 						openAuthModal(); // Open login modal
 					}, 2000);
 				} else {
-					showResetAlert(data.detail || (currentLang === 'en' ? 
-						'Reset failed. Link may be expired.' : 
-						'Η επαναφορά απέτυχε. Ο σύνδεσμος μπορεί να έληξε.'), 'error');
+					showResetAlert(apiErrorText(data, tr('Reset failed. Link may be expired.', 'Η επαναφορά απέτυχε. Ο σύνδεσμος μπορεί να έληξε.')), 'error');
 				}
 			} catch (error) {
-				showResetAlert('Connection error. Please try again.', 'error');
+				showResetAlert(connectionErrorText(), 'error');
 				console.error('Reset password error:', error);
 			}
 		}
@@ -6186,24 +6498,20 @@
             
             document.getElementById('saveModal').classList.add('active');
             document.getElementById('saveAlert').innerHTML = '';
-            document.getElementById('projectName').value = '';
-            document.getElementById('projectDesc').value = '';
+            const info = (currentProjectId && currentProjectInfo) || { name: '', description: '' };
+            document.getElementById('projectName').value = info.name;
+            document.getElementById('projectDesc').value = info.description;
+            document.getElementById('saveAsNew').checked = false;
+            document.getElementById('saveAsNewRow').style.display = currentProjectId ? 'flex' : 'none';
         }
 
         function closeSaveModal() {
             document.getElementById('saveModal').classList.remove('active');
         }
 
-        async function saveProject() {
-            const name = document.getElementById('projectName').value.trim();
-            const description = document.getElementById('projectDesc').value.trim();
-            
-            if (!name) {
-                showSaveAlert(currentLang === 'en' ? 'Please enter a project name' : 'Εισάγετε όνομα έργου', 'error');
-                return;
-            }
-            
-            const projectData = {
+        // Ό,τι χρειάζεται για να ξαναστηθεί ο καμβάς: ίδιο για έργα και πρόχειρο
+        function serializeWorkspace() {
+            return {
                 components: placedComponents.map(c => ({
                     id: c.id,
                     componentId: c.componentId,
@@ -6224,13 +6532,58 @@
                     condition: conn.condition
                 }))
             };
+        }
+
+        // Πρόχειρο στον browser: η δουλειά δεν χάνεται με ανανέωση ή «Αρχική»
+        function saveDraft() {
+            try {
+                if (placedComponents.length === 0) {
+                    localStorage.removeItem('iot_draft');
+                } else {
+                    localStorage.setItem('iot_draft', JSON.stringify({
+                        data: serializeWorkspace(),
+                        projectId: currentProjectId,
+                        projectInfo: currentProjectInfo
+                    }));
+                }
+            } catch (e) {}
+        }
+        window.addEventListener('pagehide', saveDraft);
+        document.addEventListener('visibilitychange', function() {
+            if (document.visibilityState === 'hidden') saveDraft();
+        });
+
+        function restoreDraft() {
+            try {
+                const draft = JSON.parse(localStorage.getItem('iot_draft'));
+                if (!draft || !draft.data || !draft.data.components.length) return;
+                restoreWorkspace(draft.data);
+                currentProjectId = authToken ? draft.projectId : null;
+                currentProjectInfo = authToken ? draft.projectInfo : null;
+            } catch (e) {
+                console.error('Draft restore error:', e);
+            }
+        }
+
+        async function saveProject() {
+            const name = document.getElementById('projectName').value.trim();
+            const description = document.getElementById('projectDesc').value.trim();
             
+            if (!name) {
+                showSaveAlert(currentLang === 'en' ? 'Please enter a project name' : 'Εισάγετε όνομα έργου', 'error');
+                return;
+            }
+            
+            const projectData = serializeWorkspace();
+            const updating = currentProjectId && !document.getElementById('saveAsNew').checked;
+
             try {
                 // Check project limit for non-admin users
-                if (!currentUser.is_admin) {
+                if (!updating && !currentUser.is_admin) {
                     const projectsResponse = await fetch(`${API_URL}/projects`, {
                         headers: { 'Authorization': `Bearer ${authToken}` }
                     });
+                    if (handleExpiredSession(projectsResponse)) return;
                     const projects = await projectsResponse.json();
                     
                     if (projects.length >= 3) {
@@ -6241,8 +6594,8 @@
                     }
                 }
                 
-                const response = await fetch(`${API_URL}/projects`, {
-                    method: 'POST',
+                const response = await fetch(`${API_URL}/projects${updating ? '/' + currentProjectId : ''}`, {
+                    method: updating ? 'PUT' : 'POST',
                     headers: {
                         'Content-Type': 'application/json',
                         'Authorization': `Bearer ${authToken}`
@@ -6253,20 +6606,27 @@
                         data: projectData
                     })
                 });
+                if (handleExpiredSession(response)) return;
+                if (updating && response.status === 404) {
+                    // Το έργο σβήστηκε στο μεταξύ: αποθήκευσέ το ως νέο
+                    currentProjectId = null;
+                    return saveProject();
+                }
                 
                 const data = await response.json();
                 
                 if (response.ok) {
                     currentProjectId = data.id;
+                    currentProjectInfo = { name, description };
                     showSaveAlert(currentLang === 'en' ? 'Project saved successfully!' : 'Το έργο αποθηκεύτηκε!', 'success');
                     setTimeout(() => {
                         closeSaveModal();
                     }, 1500);
                 } else {
-                    showSaveAlert(data.detail || 'Failed to save project', 'error');
+                    showSaveAlert(apiErrorText(data, tr('Failed to save project', 'Η αποθήκευση απέτυχε')), 'error');
                 }
             } catch (error) {
-                showSaveAlert('Connection error. Please try again.', 'error');
+                showSaveAlert(connectionErrorText(), 'error');
                 console.error('Save error:', error);
             }
         }
@@ -6291,15 +6651,16 @@
                     headers: { 'Authorization': `Bearer ${authToken}` }
                 });
                 
+                if (handleExpiredSession(response)) return;
                 const projects = await response.json();
                 
                 if (response.ok) {
                     renderProjectList(projects);
                 } else {
-                    showLoadAlert('Failed to load projects', 'error');
+                    showLoadAlert(tr('Failed to load projects', 'Τα έργα δεν φορτώθηκαν'), 'error');
                 }
             } catch (error) {
-                showLoadAlert('Connection error. Please try again.', 'error');
+                showLoadAlert(connectionErrorText(), 'error');
                 console.error('Load error:', error);
             }
         }
@@ -6331,7 +6692,7 @@
                 return `
                     <div class="project-item">
                         <div class="project-header">
-                            <div class="project-name">${p.name}</div>
+                            <div class="project-name">${escapeHtml(p.name)}</div>
                             <div class="project-actions">
                                 <button class="btn btn-cyan" onclick="loadProjectData(${p.id})">
                                     ${t.loadBtnTextShort}
@@ -6341,9 +6702,9 @@
                                 </button>
                             </div>
                         </div>
-                        ${p.description ? `<div class="project-desc">${p.description}</div>` : ''}
+                        ${p.description ? `<div class="project-desc">${escapeHtml(p.description)}</div>` : ''}
                         <div class="project-meta">
-                            <span>📦 ${compCount} components</span>
+                            <span>📦 ${compCount} ${tr('components', 'εξαρτήματα')}</span>
                             <span>📅 ${date}</span>
                         </div>
                     </div>
@@ -6353,55 +6714,57 @@
             document.getElementById('loadAlert').innerHTML = '';
         }
 
+        function restoreWorkspace(data) {
+            if (data && data.components) {
+                data.components.forEach(comp => {
+                    const compData = componentTypes[currentLang].find(c => c.id === comp.componentId);
+                    if (compData) {
+                        addComponent(compData, comp.x, comp.y, comp.id, comp.timerConfig, comp.plcScript);
+                    }
+                });
+            }
+
+            // Restore wiring. Fallback to an empty array for older saved
+            // projects that predate the connections field.
+            connections = (data && Array.isArray(data.connections)) ? data.connections : [];
+
+            // Keep connectionCounter ahead of any restored connection ids
+            // so newly created connections never collide with one just loaded.
+            connections.forEach(conn => {
+                const match = conn.id && /^conn-(\d+)$/.exec(conn.id);
+                if (match) {
+                    const n = parseInt(match[1], 10);
+                    if (!isNaN(n) && n > connectionCounter) connectionCounter = n;
+                }
+            });
+
+            updateStats();
+            updateConnectButtonState();
+        }
+
         async function loadProjectData(projectId) {
             try {
                 const response = await fetch(`${API_URL}/projects/${projectId}`, {
                     headers: { 'Authorization': `Bearer ${authToken}` }
                 });
                 
+                if (handleExpiredSession(response)) return;
                 const project = await response.json();
                 
                 if (response.ok) {
-                    // clearCanvas() is async (custom confirm modal) — await
-                    // so the restored components aren't added before/regardless
-                    // of whether the user actually confirms the clear.
-                    await clearCanvas();
+                    if (!(await clearCanvas(tr('This will clear current components. Continue?', 'Θα διαγραφούν τα τρέχοντα εξαρτήματα. Συνέχεια;')))) return;
                     currentProjectId = projectId;
+                    currentProjectInfo = { name: project.name, description: project.description || '' };
                     
-                    if (project.data && project.data.components) {
-                        project.data.components.forEach(comp => {
-                            const compData = componentTypes[currentLang].find(c => c.id === comp.componentId);
-                            if (compData) {
-                                addComponent(compData, comp.x, comp.y, comp.id, comp.timerConfig, comp.plcScript);
-                            }
-                        });
-                    }
-
-                    // Restore wiring. Fallback to an empty array for older saved
-                    // projects that predate the connections field.
-                    connections = (project.data && Array.isArray(project.data.connections)) ?
-                        project.data.connections : [];
-
-                    // Keep connectionCounter ahead of any restored connection ids
-                    // so newly created connections never collide with one just loaded.
-                    connections.forEach(conn => {
-                        const match = conn.id && /^conn-(\d+)$/.exec(conn.id);
-                        if (match) {
-                            const n = parseInt(match[1], 10);
-                            if (!isNaN(n) && n > connectionCounter) connectionCounter = n;
-                        }
-                    });
-
-                    updateStats();
-                    updateConnectButtonState();
+                    restoreWorkspace(project.data);
 
                     closeLoadModal();
                     showAlert(currentLang === 'en' ? 'Project loaded!' : 'Το έργο φορτώθηκε!', 'success');
                 } else {
-                    showLoadAlert('Failed to load project', 'error');
+                    showLoadAlert(tr('Failed to load project', 'Το έργο δεν φορτώθηκε'), 'error');
                 }
             } catch (error) {
-                showLoadAlert('Connection error. Please try again.', 'error');
+                showLoadAlert(connectionErrorText(), 'error');
                 console.error('Load project error:', error);
             }
         }
@@ -6411,7 +6774,7 @@
                 'Delete this project?' : 
                 'Διαγραφή αυτού του έργου;';
             
-            if (!confirm(msg)) return;
+            if (!(await customConfirm(msg))) return;
             
             try {
                 const response = await fetch(`${API_URL}/projects/${projectId}`, {
@@ -6419,14 +6782,19 @@
                     headers: { 'Authorization': `Bearer ${authToken}` }
                 });
                 
+                if (handleExpiredSession(response)) return;
                 if (response.ok) {
+                    if (currentProjectId === projectId) {
+                        currentProjectId = null;
+                        currentProjectInfo = null;
+                    }
                     showAlert(currentLang === 'en' ? 'Project deleted' : 'Το έργο διαγράφηκε', 'success');
                     openLoadModal(); // Refresh list
                 } else {
-                    showLoadAlert('Failed to delete project', 'error');
+                    showLoadAlert(tr('Failed to delete project', 'Η διαγραφή απέτυχε'), 'error');
                 }
             } catch (error) {
-                showLoadAlert('Connection error. Please try again.', 'error');
+                showLoadAlert(connectionErrorText(), 'error');
                 console.error('Delete error:', error);
             }
         }
@@ -6505,7 +6873,7 @@
                         }, 2000);
                     }, 1500);
                 } else {
-                    showAdminAlert(data.detail || (currentLang === 'en' ? 'Failed to change password' : 'Αποτυχία αλλαγής κωδικού'), 'error');
+                    showAdminAlert(apiErrorText(data, tr('Failed to change password', 'Αποτυχία αλλαγής κωδικού')), 'error');
                 }
             } catch (error) {
                 showAdminAlert(currentLang === 'en' ? 'Connection error. Please try again.' : 'Σφάλμα σύνδεσης. Δοκιμάστε ξανά.', 'error');
@@ -6571,10 +6939,10 @@
 						closeForgotPasswordModal();
 					}, 3000);
 				} else {
-					showForgotAlert(data.detail || 'Request failed', 'error');
+					showForgotAlert(apiErrorText(data, tr('Request failed', 'Το αίτημα απέτυχε')), 'error');
 				}
 			} catch (error) {
-				showForgotAlert('Connection error. Please try again.', 'error');
+				showForgotAlert(connectionErrorText(), 'error');
 				console.error('Password reset error:', error);
 			}
 		}
