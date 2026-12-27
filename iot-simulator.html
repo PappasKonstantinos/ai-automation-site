@@ -537,6 +537,127 @@
             flex-direction: column;
         }
 
+        .thermostat-target {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            margin-top: 6px;
+            font-size: 11px;
+            color: #94a3b8;
+        }
+        .thermostat-target input {
+            width: 52px;
+            padding: 3px 4px;
+            border: 1px solid rgba(148, 163, 184, 0.3);
+            border-radius: 5px;
+            background: rgba(30, 41, 59, 0.8);
+            color: #e2e8f0;
+            font-size: 12px;
+            text-align: center;
+        }
+
+        .alert-action {
+            display: block;
+            margin-top: 10px;
+            padding: 8px 14px;
+            border: 1px solid rgba(6, 182, 212, 0.4);
+            border-radius: 8px;
+            background: rgba(6, 182, 212, 0.12);
+            color: #67e8f9;
+            font: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .project-usage {
+            margin-bottom: 14px;
+            font-size: 14px;
+            color: #94a3b8;
+        }
+
+        /* Ανοίγουν πάνω από άλλα παράθυρα */
+        #confirmModal,
+        #noticeModal {
+            z-index: 1100;
+        }
+
+        #usersModal .modal-content {
+            max-width: 760px;
+        }
+        .user-row {
+            display: grid;
+            grid-template-columns: 1fr auto;
+            gap: 8px 16px;
+            align-items: center;
+            padding: 12px 0;
+            border-top: 1px solid rgba(6, 182, 212, 0.2);
+            font-size: 14px;
+        }
+        .user-row.closed .user-who {
+            opacity: 0.5;
+        }
+        .user-who {
+            min-width: 0;
+            overflow-wrap: anywhere;
+        }
+        .user-who small {
+            display: block;
+            color: #94a3b8;
+        }
+        .user-tag {
+            display: inline-block;
+            margin-left: 6px;
+            padding: 1px 7px;
+            border-radius: 6px;
+            background: rgba(245, 158, 11, 0.18);
+            color: #fbbf24;
+            font-size: 11px;
+        }
+        .user-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            white-space: nowrap;
+        }
+        .user-actions input {
+            width: 62px;
+            padding: 6px;
+            border: 1px solid rgba(148, 163, 184, 0.3);
+            border-radius: 6px;
+            background: rgba(30, 41, 59, 0.8);
+            color: #e2e8f0;
+            text-align: center;
+        }
+        .user-actions button,
+        .user-request button {
+            padding: 7px 11px;
+            border: 1px solid rgba(6, 182, 212, 0.35);
+            border-radius: 6px;
+            background: rgba(6, 182, 212, 0.1);
+            color: #67e8f9;
+            font: inherit;
+            font-size: 12px;
+            cursor: pointer;
+        }
+        .user-request {
+            grid-column: 1 / -1;
+            padding: 10px 12px;
+            border-left: 3px solid #f59e0b;
+            background: rgba(245, 158, 11, 0.08);
+            white-space: pre-line;
+            overflow-wrap: anywhere;
+        }
+        .user-request button {
+            display: block;
+            margin-top: 8px;
+        }
+        @media (max-width: 600px) {
+            .user-row {
+                grid-template-columns: 1fr;
+            }
+        }
+
         .save-as-new {
             display: flex;
             align-items: center;
@@ -1947,6 +2068,19 @@
             .header-controls {
                 gap: 8px;
             }
+            #userSection {
+                width: 100%;
+            }
+            .user-info {
+                flex-wrap: wrap;
+                justify-content: center;
+                gap: 8px;
+            }
+            .user-email {
+                width: 100%;
+                text-align: center;
+                overflow-wrap: anywhere;
+            }
             .container {
                 padding: 12px;
                 height: auto;
@@ -2333,6 +2467,14 @@
                 </div>
             </div>
 
+            <div class="form-group" id="thermostatModeGroup" style="display: none;">
+                <label id="thermostatModeLabel" for="thermostatMode">Connect by</label>
+                <select id="thermostatMode" onchange="onThermostatModeChange()">
+                    <option value="limits">Temperature limits</option>
+                    <option value="target">Target reached</option>
+                </select>
+            </div>
+
             <div id="singleConnectionGroup">
                 <div class="form-group">
                     <label id="eventSelectLabel">When the source...</label>
@@ -2567,7 +2709,12 @@
             'Email already registered': 'Το email υπάρχει ήδη',
             'Registration limit reached. Contact admin.': 'Έχει συμπληρωθεί το όριο εγγραφών.',
             'Too many attempts. Try again later.': 'Πολλές προσπάθειες. Δοκιμάστε ξανά αργότερα.',
-            'Project limit reached (max 3). Delete a project first.': 'Μπορείτε να αποθηκεύσετε μέχρι 3 έργα. Διαγράψτε ένα πρώτα.',
+            'Project limit reached': 'Έχετε φτάσει το όριο των έργων σας.',
+            'Confirm your email first': 'Επιβεβαιώστε πρώτα το email σας.',
+            'Invalid or expired link': 'Ο σύνδεσμος δεν ισχύει ή έληξε.',
+            'The email could not be sent. Try again later.': 'Το email δεν στάλθηκε. Δοκιμάστε ξανά αργότερα.',
+            'Your request is already waiting for an answer': 'Το αίτημά σας περιμένει ήδη απάντηση.',
+            'This account is closed. Contact info@ai-automation.gr': 'Ο λογαριασμός είναι κλειστός. Επικοινωνήστε στο info@ai-automation.gr',
             'Project is too large': 'Το έργο είναι πολύ μεγάλο',
             'Project not found': 'Το έργο δεν βρέθηκε',
             'Current password is incorrect': 'Ο τρέχων κωδικός είναι λάθος',
@@ -2583,7 +2730,7 @@
 
         // Ληγμένη σύνδεση: καθαρίζει τα στοιχεία και ζητά νέα είσοδο
         function handleExpiredSession(response) {
-            if (response.status !== 401) return false;
+            if (response.status !== 401) return false; // το 403 έχει δικό του μήνυμα
             localStorage.removeItem('iot_token');
             localStorage.removeItem('iot_user');
             updateUIForLoggedOut();
@@ -2864,7 +3011,22 @@
             if (valueDiv) valueDiv.textContent = val + (compInst ? compInst.unit : '');
 
             fireEvent(componentId, sliderCfg.event, val);
+            checkThermostatTarget(componentId, val);
             updateSensorConditionGlow(componentId, sliderCfg.event, val);
+        }
+
+        // Θερμοστάτης: στέλνει targetReached τη στιγμή που η θερμοκρασία
+        // περνά τον στόχο, από πάνω ή από κάτω. silent: μόνο αφετηρία.
+        const THERMOSTAT_DEFAULT_TARGET = 24;
+        function checkThermostatTarget(componentId, value, silent) {
+            const comp = getComponentInstanceById(componentId);
+            if (!comp || comp.componentId !== 'thermostat') return;
+            const state = componentRuntimeState[componentId] || (componentRuntimeState[componentId] = {});
+            const side = Math.sign(value - comp.target);
+            const before = state.targetSide;
+            state.targetSide = side;
+            if (silent || before === undefined || side === before || before === 0) return;
+            fireEvent(componentId, 'targetReached', value);
         }
 
         // Toggles one sensor instance between Manual (user drags the slider)
@@ -4284,6 +4446,7 @@
                 const val = parseFloat(el.querySelector('.sim-slider').value);
                 el.querySelector('.placed-value').textContent = val + comp.unit;
                 fireEvent(comp.id, cfg.event, val);
+                checkThermostatTarget(comp.id, val, true);
                 updateSensorConditionGlow(comp.id, cfg.event, val);
             });
 
@@ -4370,7 +4533,7 @@
                 { id: 'temp-sensor', icon: '🌡️', name: 'Temperature Sensor', desc: 'Monitors temperature', type: 'sensor', unit: '°C', role: 'source', category: 'both', events: ['temperatureChanged'], actions: [] },
                 { id: 'humidity-sensor', icon: '💧', name: 'Humidity Sensor', desc: 'Monitors humidity', type: 'sensor', unit: '%', role: 'source', category: 'both', events: ['humidityChanged'], actions: [] },
                 { id: 'motion-sensor', icon: '👁️', name: 'Motion Detector', desc: 'Detects movement', type: 'sensor', unit: '', role: 'source', category: 'both', events: ['motionDetected', 'motionCleared'], actions: [] },
-                { id: 'plc', icon: '🖥️', name: 'PLC Controller', desc: 'Siemens S7-1200', type: 'controller', unit: '', role: 'both', category: 'both', events: ['stateChanged', 'OUT1changed', 'OUT2changed', 'OUT3changed', 'OUT4changed'], actions: ['setOutput', 'setIN1', 'setIN2', 'setIN3', 'setIN4'] },
+                { id: 'plc', icon: '🖥️', name: 'PLC Controller', desc: 'Siemens S7-1200', type: 'controller', unit: '', role: 'both', category: 'both', events: ['OUT1changed', 'OUT2changed', 'OUT3changed', 'OUT4changed'], actions: ['setOutput', 'setIN1', 'setIN2', 'setIN3', 'setIN4'] },
                 { id: 'gateway', icon: '📡', name: 'IoT Gateway', desc: 'MQTT/Modbus', type: 'gateway', unit: '', role: 'both', category: 'both', events: ['messageReceived'], actions: ['publish'] },
                 { id: 'motor', icon: '⚙️', name: 'Motor/Actuator', desc: 'Controls movement', type: 'actuator', unit: 'RPM', role: 'target', category: 'both', events: ['stateChanged'], actions: ['start', 'stop', 'setSpeed', 'toggle'] },
                 { id: 'valve', icon: '🔧', name: 'Valve', desc: 'Flow control', type: 'actuator', unit: '%', role: 'target', category: 'both', events: ['stateChanged'], actions: ['open', 'close', 'setPosition', 'toggle'] },
@@ -4384,7 +4547,7 @@
                 { id: 'lamp', icon: '💡', name: 'Lamp', desc: 'Smart light bulb', type: 'actuator', unit: '%', role: 'target', category: 'smart-home', events: ['stateChanged'], actions: ['turnOn', 'turnOff', 'setBrightness', 'toggle'] },
                 { id: 'smart-plug', icon: '🔌', name: 'Smart Plug', desc: 'Controls power to devices', type: 'actuator', unit: 'W', role: 'target', category: 'smart-home', events: ['stateChanged', 'powerReading'], actions: ['turnOn', 'turnOff', 'toggle'] },
                 { id: 'door-lock', icon: '🔒', name: 'Door Lock', desc: 'Smart door lock', type: 'output', unit: null, role: 'target', category: 'smart-home', events: ['locked', 'unlocked'], actions: ['lock', 'unlock', 'toggle'] },
-                { id: 'thermostat', icon: '🎛️', name: 'Thermostat', desc: 'Reads & targets room temperature', type: 'sensor', unit: '°C', role: 'source', category: 'smart-home', events: ['temperatureChanged', 'targetReached'], actions: ['setTarget'] },
+                { id: 'thermostat', icon: '🎛️', name: 'Thermostat', desc: 'Reads & targets room temperature', type: 'sensor', unit: '°C', role: 'source', category: 'smart-home', events: ['temperatureChanged', 'targetReached'], actions: [] },
 
                 // ---- Industrial PLC ----
                 { id: 'digital-input', icon: '📥', name: 'Digital Input', desc: 'Binary ON/OFF input signal', type: 'sensor', unit: null, role: 'source', category: 'industrial', events: ['high', 'low'], actions: [] },
@@ -4400,7 +4563,7 @@
                 { id: 'temp-sensor', icon: '🌡️', name: 'Αισθητήρας Θερμοκρασίας', desc: 'Μετρά θερμοκρασία', type: 'sensor', unit: '°C', role: 'source', category: 'both', events: ['temperatureChanged'], actions: [] },
                 { id: 'humidity-sensor', icon: '💧', name: 'Αισθητήρας Υγρασίας', desc: 'Μετρά υγρασία', type: 'sensor', unit: '%', role: 'source', category: 'both', events: ['humidityChanged'], actions: [] },
                 { id: 'motion-sensor', icon: '👁️', name: 'Ανιχνευτής Κίνησης', desc: 'Εντοπίζει κίνηση', type: 'sensor', unit: '', role: 'source', category: 'both', events: ['motionDetected', 'motionCleared'], actions: [] },
-                { id: 'plc', icon: '🖥️', name: 'Ελεγκτής PLC', desc: 'Siemens S7-1200', type: 'controller', unit: '', role: 'both', category: 'both', events: ['stateChanged', 'OUT1changed', 'OUT2changed', 'OUT3changed', 'OUT4changed'], actions: ['setOutput', 'setIN1', 'setIN2', 'setIN3', 'setIN4'] },
+                { id: 'plc', icon: '🖥️', name: 'Ελεγκτής PLC', desc: 'Siemens S7-1200', type: 'controller', unit: '', role: 'both', category: 'both', events: ['OUT1changed', 'OUT2changed', 'OUT3changed', 'OUT4changed'], actions: ['setOutput', 'setIN1', 'setIN2', 'setIN3', 'setIN4'] },
                 { id: 'gateway', icon: '📡', name: 'Πύλη IoT', desc: 'MQTT/Modbus', type: 'gateway', unit: '', role: 'both', category: 'both', events: ['messageReceived'], actions: ['publish'] },
                 { id: 'motor', icon: '⚙️', name: 'Κινητήρας', desc: 'Έλεγχος κίνησης', type: 'actuator', unit: 'RPM', role: 'target', category: 'both', events: ['stateChanged'], actions: ['start', 'stop', 'setSpeed', 'toggle'] },
                 { id: 'valve', icon: '🔧', name: 'Βαλβίδα', desc: 'Έλεγχος ροής', type: 'actuator', unit: '%', role: 'target', category: 'both', events: ['stateChanged'], actions: ['open', 'close', 'setPosition', 'toggle'] },
@@ -4414,7 +4577,7 @@
                 { id: 'lamp', icon: '💡', name: 'Λάμπα', desc: 'Έξυπνος λαμπτήρας', type: 'actuator', unit: '%', role: 'target', category: 'smart-home', events: ['stateChanged'], actions: ['turnOn', 'turnOff', 'setBrightness', 'toggle'] },
                 { id: 'smart-plug', icon: '🔌', name: 'Έξυπνη Πρίζα', desc: 'Ελέγχει την τροφοδοσία συσκευών', type: 'actuator', unit: 'W', role: 'target', category: 'smart-home', events: ['stateChanged', 'powerReading'], actions: ['turnOn', 'turnOff', 'toggle'] },
                 { id: 'door-lock', icon: '🔒', name: 'Κλειδαριά Πόρτας', desc: 'Έξυπνη κλειδαριά πόρτας', type: 'output', unit: null, role: 'target', category: 'smart-home', events: ['locked', 'unlocked'], actions: ['lock', 'unlock', 'toggle'] },
-                { id: 'thermostat', icon: '🎛️', name: 'Θερμοστάτης', desc: 'Μετρά και ρυθμίζει θερμοκρασία', type: 'sensor', unit: '°C', role: 'source', category: 'smart-home', events: ['temperatureChanged', 'targetReached'], actions: ['setTarget'] },
+                { id: 'thermostat', icon: '🎛️', name: 'Θερμοστάτης', desc: 'Μετρά και ρυθμίζει θερμοκρασία', type: 'sensor', unit: '°C', role: 'source', category: 'smart-home', events: ['temperatureChanged', 'targetReached'], actions: [] },
 
                 // ---- Industrial PLC ----
                 { id: 'digital-input', icon: '📥', name: 'Ψηφιακή Είσοδος', desc: 'Δυαδικό σήμα εισόδου ON/OFF', type: 'sensor', unit: null, role: 'source', category: 'industrial', events: ['high', 'low'], actions: [] },
@@ -4447,7 +4610,7 @@
             OUT2changed: { en: "Fires whenever the script's OUT2 output changes value after a scan cycle.", gr: 'Πυροδοτείται όταν αλλάζει η τιμή της εξόδου OUT2 του script μετά από έναν scan cycle.' },
             OUT3changed: { en: "Fires whenever the script's OUT3 output changes value after a scan cycle.", gr: 'Πυροδοτείται όταν αλλάζει η τιμή της εξόδου OUT3 του script μετά από έναν scan cycle.' },
             OUT4changed: { en: "Fires whenever the script's OUT4 output changes value after a scan cycle.", gr: 'Πυροδοτείται όταν αλλάζει η τιμή της εξόδου OUT4 του script μετά από έναν scan cycle.' },
-            messageReceived: { en: 'Fires when the gateway receives an incoming message.', gr: 'Πυροδοτείται όταν η πύλη λαμβάνει ένα εισερχόμενο μήνυμα.' },
+            messageReceived: { en: 'Fires when the gateway receives an incoming message. Click the gateway while the simulation runs to send one.', gr: 'Πυροδοτείται όταν η πύλη λαμβάνει ένα εισερχόμενο μήνυμα. Πάτησε την πύλη όσο τρέχει η προσομοίωση για να στείλεις ένα.' },
             triggered: { en: 'Fires when the alarm is triggered/activated.', gr: 'Πυροδοτείται όταν ενεργοποιείται ο συναγερμός.' },
             cleared: { en: 'Fires when the alarm is cleared back to normal.', gr: 'Πυροδοτείται όταν ο συναγερμός καθαρίζει και επανέρχεται στο κανονικό.' },
             pressed: { en: 'Fires the instant the button is pressed down.', gr: 'Πυροδοτείται τη στιγμή που πατιέται το κουμπί.' },
@@ -4905,6 +5068,7 @@
             checkBackendStatus(); // Initial check
             setInterval(checkBackendStatus, 30000); // Check every 30 seconds
 			checkResetToken();
+            checkVerifyToken();
         });
 		
 		
@@ -4929,6 +5093,195 @@
                 authToken = token;
                 currentUser = JSON.parse(user);
                 updateUIForLoggedIn();
+                refreshCurrentUser();
+            }
+        }
+
+        // ==================== ACCOUNT RULES ====================
+        const DEFAULT_PROJECT_LIMIT = 3;
+
+        // Κλήση στο API. Επιστρέφει { ok, status, data }, ή null αν έληξε η σύνδεση.
+        async function api(path, method, body) {
+            const response = await fetch(API_URL + path, {
+                method: method || 'GET',
+                headers: Object.assign({ 'Authorization': `Bearer ${authToken}` }, body ? { 'Content-Type': 'application/json' } : {}),
+                body: body ? JSON.stringify(body) : undefined
+            });
+            if (handleExpiredSession(response)) return null;
+            return { ok: response.ok, status: response.status, data: await response.json().catch(() => ({})) };
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.remove('active');
+        }
+
+        function showNotice(message) {
+            document.getElementById('noticeText').textContent = message;
+            document.getElementById('noticeModal').classList.add('active');
+        }
+
+        function projectLimit() {
+            return typeof currentUser.project_limit === 'number' ? currentUser.project_limit : DEFAULT_PROJECT_LIMIT;
+        }
+
+        // Ό,τι άλλαξε από την τελευταία φορά: επιβεβαίωση email, όριο έργων
+        async function refreshCurrentUser() {
+            try {
+                const result = await api('/me');
+                if (!result || !result.ok || !currentUser) return;
+                currentUser = result.data;
+                localStorage.setItem('iot_user', JSON.stringify(currentUser));
+                updateUIForLoggedIn();
+                if (currentUser.is_admin) refreshUsersBadge();
+            } catch (e) {} // χωρίς δίκτυο μένουν τα παλιά στοιχεία
+        }
+
+        // Σύνδεσμος από το mail επιβεβαίωσης
+        async function checkVerifyToken() {
+            const token = new URLSearchParams(window.location.search).get('verify');
+            if (!token) return;
+            window.history.replaceState({}, document.title, window.location.pathname);
+            showNotice(tr('Confirming your email. This can take up to a minute.', 'Γίνεται επιβεβαίωση του email. Μπορεί να πάρει έως ένα λεπτό.'));
+            try {
+                const response = await fetch(`${API_URL}/verify-email`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ token })
+                });
+                if (response.ok) {
+                    showNotice(tr('Your email is confirmed. You can now save projects.', 'Το email επιβεβαιώθηκε. Μπορείτε πλέον να αποθηκεύετε έργα.'));
+                    if (authToken) refreshCurrentUser();
+                } else {
+                    showNotice(tr('This link is not valid or has expired. Login, press Save and ask for a new email.', 'Ο σύνδεσμος δεν ισχύει ή έληξε. Συνδεθείτε, πατήστε Αποθήκευση και ζητήστε νέο email.'));
+                }
+            } catch (e) {
+                showNotice(tr('No connection to the server. Open the link from the email again.', 'Δεν υπάρχει σύνδεση με τον server. Ανοίξτε ξανά τον σύνδεσμο από το email.'));
+            }
+        }
+
+        function verifyAlertHtml() {
+            return escapeHtml(tr(`Confirm your email before saving. We sent a link to ${currentUser.email}. Check the spam folder too.`,
+                `Επιβεβαιώστε το email σας πριν την αποθήκευση. Στείλαμε σύνδεσμο στο ${currentUser.email}. Δείτε και στα ανεπιθύμητα.`)) +
+                `<button type="button" class="alert-action" onclick="resendVerification()">${tr('Send the email again', 'Στείλε ξανά το email')}</button>`;
+        }
+
+        async function resendVerification() {
+            try {
+                const result = await api('/resend-verification', 'POST');
+                if (!result) return;
+                if (result.ok) showSaveAlert(tr('Email sent. Open the link and come back.', 'Το email στάλθηκε. Ανοίξτε τον σύνδεσμο και γυρίστε εδώ.'), 'success');
+                else showSaveAlert(apiErrorText(result.data, connectionErrorText()), 'error');
+            } catch (e) {
+                showSaveAlert(connectionErrorText(), 'error');
+            }
+        }
+
+        function limitAlertHtml() {
+            return escapeHtml(tr(`You have reached your limit of ${projectLimit()} projects. Delete one, or ask for more space.`,
+                `Έχετε φτάσει το όριο των ${projectLimit()} έργων. Διαγράψτε ένα ή ζητήστε περισσότερο χώρο.`)) +
+                `<button type="button" class="alert-action" onclick="openSpaceModal()">${tr('Ask for more space', 'Ζήτησε περισσότερο χώρο')}</button>`;
+        }
+
+        function openSpaceModal() {
+            closeSaveModal();
+            closeLoadModal();
+            document.getElementById('spaceMessage').value = '';
+            document.getElementById('spaceAlert').innerHTML = '';
+            document.getElementById('spaceModal').classList.add('active');
+        }
+
+        async function sendSpaceRequest() {
+            const box = document.getElementById('spaceAlert');
+            const show = (text, type) => { box.innerHTML = `<div class="alert alert-${type}">${text}</div>`; };
+            const message = document.getElementById('spaceMessage').value.trim();
+            if (message.length < 5) {
+                show(tr('Write a few words about what you need.', 'Γράψτε δυο λόγια για το τι χρειάζεστε.'), 'error');
+                return;
+            }
+            try {
+                const result = await api('/space-request', 'POST', { message });
+                if (!result) { closeModal('spaceModal'); return; }
+                if (!result.ok) { show(apiErrorText(result.data, connectionErrorText()), 'error'); return; }
+                closeModal('spaceModal');
+                showNotice(tr('Your request was sent. You will get an email when your limit changes.', 'Το αίτημα στάλθηκε. Θα λάβετε email όταν αλλάξει το όριό σας.'));
+            } catch (e) {
+                show(connectionErrorText(), 'error');
+            }
+        }
+
+        // ---- Χρήστες (admin) ----
+        let adminUsers = [];
+
+        async function refreshUsersBadge() {
+            const result = await api('/admin/users');
+            if (!result || !result.ok) return false;
+            adminUsers = result.data;
+            const waiting = adminUsers.filter(u => u.request).length;
+            document.getElementById('adminUsersText').textContent = tr('Users', 'Χρήστες') + (waiting ? ` (${waiting})` : '');
+            return true;
+        }
+
+        async function openAdminUsersModal() {
+            document.getElementById('usersSearch').value = '';
+            document.getElementById('usersAlert').innerHTML = '';
+            document.getElementById('usersList').textContent = tr('Loading...', 'Φόρτωση...');
+            document.getElementById('usersModal').classList.add('active');
+            try {
+                if (await refreshUsersBadge()) renderUsers();
+                else document.getElementById('usersList').textContent = tr('The users could not be loaded.', 'Οι χρήστες δεν φορτώθηκαν.');
+            } catch (e) {
+                document.getElementById('usersList').textContent = connectionErrorText();
+            }
+        }
+
+        function renderUsers() {
+            const search = document.getElementById('usersSearch').value.trim().toLowerCase();
+            // Πρώτα όσοι περιμένουν απάντηση
+            const list = adminUsers
+                .filter(u => (u.email + ' ' + u.full_name).toLowerCase().includes(search))
+                .sort((a, b) => (b.request ? 1 : 0) - (a.request ? 1 : 0));
+
+            document.getElementById('usersList').innerHTML = list.map(u => `
+                <div class="user-row ${u.is_active ? '' : 'closed'}">
+                    <div class="user-who">${escapeHtml(u.full_name)}
+                        ${u.is_admin ? '<span class="user-tag">admin</span>' : ''}
+                        ${u.email_verified ? '' : `<span class="user-tag">${tr('email not confirmed', 'χωρίς επιβεβαίωση')}</span>`}
+                        ${u.is_active ? '' : `<span class="user-tag">${tr('closed', 'κλειστός')}</span>`}
+                        <small>${escapeHtml(u.email)}, ${tr('since', 'από')} ${new Date(u.created_at).toLocaleDateString(currentLang === 'gr' ? 'el-GR' : 'en-GB')}</small>
+                    </div>
+                    ${u.is_admin ? `<div>${u.project_count} ${tr('projects', 'έργα')}</div>` : `
+                    <div class="user-actions">
+                        <span>${u.project_count} ${tr('of', 'από')}</span>
+                        <input type="number" min="0" max="1000" value="${u.project_limit}" id="limit-${u.id}" aria-label="${tr('Project limit', 'Όριο έργων')}">
+                        <button type="button" onclick="updateUser(${u.id}, { project_limit: parseInt(document.getElementById('limit-${u.id}').value, 10) })">${tr('Save', 'Αποθήκευση')}</button>
+                        <button type="button" onclick="toggleUser(${u.id})">${u.is_active ? tr('Close', 'Κλείσιμο') : tr('Open', 'Άνοιγμα')}</button>
+                    </div>`}
+                    ${u.request ? `<div class="user-request">${escapeHtml(u.request.message)}
+                        <button type="button" onclick="updateUser(${u.id}, { close_request: true })">${tr('Dismiss without a change', 'Κλείσιμο αιτήματος χωρίς αλλαγή')}</button></div>` : ''}
+                </div>`).join('') || tr('No users found.', 'Δεν βρέθηκαν χρήστες.');
+        }
+
+        async function toggleUser(id) {
+            const user = adminUsers.find(u => u.id === id);
+            if (user.is_active && !(await customConfirm(tr(`Close the account of ${user.email}? The projects stay saved.`, `Κλείσιμο του λογαριασμού ${user.email}; Τα έργα του μένουν αποθηκευμένα.`)))) return;
+            updateUser(id, { is_active: !user.is_active });
+        }
+
+        async function updateUser(id, changes) {
+            const box = document.getElementById('usersAlert');
+            const show = (text, type) => { box.innerHTML = `<div class="alert alert-${type}">${text}</div>`; };
+            if ('project_limit' in changes && !(changes.project_limit >= 0 && changes.project_limit <= 1000)) {
+                show(tr('The limit is a number from 0 to 1000.', 'Το όριο είναι αριθμός από 0 έως 1000.'), 'error');
+                return;
+            }
+            try {
+                const result = await api('/admin/users/' + id, 'PATCH', changes);
+                if (!result) { closeModal('usersModal'); return; }
+                if (!result.ok) { show(apiErrorText(result.data, connectionErrorText()), 'error'); return; }
+                show(tr('Saved.', 'Αποθηκεύτηκε.'), 'success');
+                if (await refreshUsersBadge()) renderUsers();
+            } catch (e) {
+                show(connectionErrorText(), 'error');
             }
         }
 
@@ -4945,6 +5298,7 @@
             if (adminBtn) {
                 adminBtn.style.display = currentUser.is_admin ? 'flex' : 'none';
             }
+            document.getElementById('adminUsersBtn').style.display = currentUser.is_admin ? 'flex' : 'none';
             
             updateStatusMessage();
         }
@@ -5101,6 +5455,8 @@
                             const plcState = componentRuntimeState[comp.id];
                             if (plcState && plcState.plcError) compilePlcScript(comp.id);
                         }
+                        const target = element.querySelector('.thermostat-target span');
+                        if (target) target.textContent = tr('Target', 'Στόχος');
                         if (SENSOR_SLIDER_CONFIG[comp.componentId]) setSensorModeUI(element, !!sensorAutoIntervals[comp.id]);
                         else if (simulationRunning && componentRuntimeState[comp.id]) updateComponentVisual(comp.id);
                     }
@@ -5126,6 +5482,15 @@
                 btn.title = tr(en, gr);
                 btn.setAttribute('aria-label', tr(en, gr));
             });
+            document.getElementById('adminUsersText').textContent = tr('Users', 'Χρήστες');
+            document.getElementById('thermostatModeLabel').textContent = tr('Connect by', 'Σύνδεση με');
+            document.querySelector('#thermostatMode [value="limits"]').textContent = tr('Temperature limits', 'Όρια θερμοκρασίας');
+            document.querySelector('#thermostatMode [value="target"]').textContent = tr('Target reached', 'Επίτευξη στόχου');
+            document.getElementById('spaceTitle').textContent = tr('Ask for more space', 'Περισσότερος χώρος');
+            document.getElementById('spaceLabel').textContent = tr('How many projects do you need, and for what?', 'Πόσα έργα χρειάζεσαι και για ποιον λόγο;');
+            document.getElementById('spaceSend').textContent = tr('Send request', 'Αποστολή αιτήματος');
+            document.getElementById('usersTitle').textContent = tr('Users', 'Χρήστες');
+            document.getElementById('usersSearch').placeholder = tr('Search name or email', 'Αναζήτηση ονόματος ή email');
             document.getElementById('headerTitle').textContent = t.headerTitle;
             document.getElementById('langText').textContent = t.langText;
             document.getElementById('homeText').textContent = currentLang === 'gr' ? 'Αρχική' : 'Home';
@@ -5446,7 +5811,7 @@
             document.addEventListener('touchcancel', onTouchEnd);
         }
 
-        function addComponent(compData, x, y, forcedId, forcedTimerConfig, forcedPlcScript) {
+        function addComponent(compData, x, y, forcedId, forcedTimerConfig, forcedPlcScript, forcedTarget) {
             let id;
             if (forcedId) {
                 // Restoring a saved component: keep its original instance id so
@@ -5491,6 +5856,10 @@
             // the default example script.
             if (compData.id === 'plc') {
                 component.plcScript = (forcedPlcScript !== undefined && forcedPlcScript !== null) ? forcedPlcScript : DEFAULT_PLC_SCRIPT;
+            }
+
+            if (compData.id === 'thermostat') {
+                component.target = typeof forcedTarget === 'number' ? forcedTarget : THERMOSTAT_DEFAULT_TARGET;
             }
 
             placedComponents.push(component);
@@ -5642,6 +6011,8 @@ END IF`);
                 <div class="placed-icon">${component.icon}</div>
                 <div class="placed-name">${component.name}</div>
                 <div class="placed-value">${component.value}${component.unit}</div>
+                ${component.componentId === 'thermostat' ? `<label class="thermostat-target"><span>${tr('Target', 'Στόχος')}</span>
+                    <input type="number" min="${sliderCfg.min}" max="${sliderCfg.max}" step="${sliderCfg.step}" value="${component.target}"> °C</label>` : ''}
                 ${sliderHtml}
                 ${timerSettingsHtml}
                 ${plcSettingsHtml}
@@ -5667,6 +6038,7 @@ END IF`);
                     const valueDiv = div.querySelector('.placed-value');
                     if (valueDiv) valueDiv.textContent = val + component.unit;
                     fireEvent(component.id, sliderCfg.event, val);
+                    checkThermostatTarget(component.id, val);
                     updateSensorConditionGlow(component.id, sliderCfg.event, val);
                 });
 
@@ -5678,6 +6050,21 @@ END IF`);
                     e.stopPropagation();
                     toggleSensorAutoMode(component.id);
                 });
+            }
+
+            if (component.componentId === 'thermostat') {
+                const label = div.querySelector('.thermostat-target');
+                const input = label.querySelector('input');
+                label.addEventListener('mousedown', function(e) { e.stopPropagation(); });
+                label.addEventListener('click', function(e) { e.stopPropagation(); });
+                label.addEventListener('touchstart', function(e) { e.stopPropagation(); }, { passive: true });
+                input.addEventListener('input', function() {
+                    const val = parseFloat(input.value);
+                    if (isNaN(val)) return;
+                    component.target = Math.min(sliderCfg.max, Math.max(sliderCfg.min, val));
+                    if (simulationRunning) checkThermostatTarget(component.id, parseFloat(div.querySelector('.sim-slider').value), true);
+                });
+                input.addEventListener('change', function() { input.value = component.target; });
             }
 
             if (isTimer) {
@@ -6471,6 +6858,13 @@ END IF`);
                     handleSelfToggle(componentId, compData.id);
                     return;
                 }
+                if (compData && compData.id === 'gateway') {
+                    // Πάτημα στην πύλη: έρχεται ένα μήνυμα από έξω
+                    flashComponent(componentId);
+                    showTemporaryLabel(componentId, tr('Received', 'Ελήφθη'), 1200);
+                    fireEvent(componentId, 'messageReceived', true);
+                    return;
+                }
                 if (compData && TRIGGER_COMPONENT_IDS.includes(compData.id)) {
                     handleTriggerFire(componentId, compData.id);
                     return;
@@ -6709,7 +7103,13 @@ END IF`);
             const forceSingleForDisplay = !!(targetType && (targetType.id === 'display' || targetType.id === 'plc'));
 
             const pair = (!forceSingleForDisplay && sourceType) ? getEventPairFor(sourceType) : null;
-            const numericEvent = (!forceSingleForDisplay && !pair && sourceType) ? getNumericEventFor(sourceType) : null;
+            // Ο θερμοστάτης συνδέεται είτε με όρια είτε με την επίτευξη στόχου
+            const isThermostat = !forceSingleForDisplay && !!sourceType && sourceType.id === 'thermostat';
+            const byTarget = isThermostat && pendingConnection.byTarget;
+            document.getElementById('thermostatModeGroup').style.display = isThermostat && !pendingConnection.isEditing ? 'block' : 'none';
+            document.getElementById('thermostatMode').value = byTarget ? 'target' : 'limits';
+
+            const numericEvent = (!forceSingleForDisplay && !pair && !byTarget && sourceType) ? getNumericEventFor(sourceType) : null;
             if (pendingConnection) {
                 pendingConnection.eventPair = pair;
                 pendingConnection.numericEvent = numericEvent;
@@ -6732,9 +7132,15 @@ END IF`);
                 populateEventDropdown();
                 populateActionDropdown();
                 document.getElementById('conditionGroup').style.display = 'none';
+                if (byTarget) document.getElementById('eventSelect').value = 'targetReached';
             }
 
             updateConnectionSaveButtonState();
+        }
+
+        function onThermostatModeChange() {
+            pendingConnection.byTarget = document.getElementById('thermostatMode').value === 'target';
+            refreshConnectionModalFields();
         }
 
         // Fills the ON and OFF action dropdowns for the dual-threshold UI
@@ -7303,7 +7709,8 @@ END IF`);
             if (!sourceInst || !targetInst || !sourceType || !targetType) return;
 
             const pair = getEventPairFor(sourceType);
-            const numericEvent = (!pair && sourceType) ? getNumericEventFor(sourceType) : null;
+            const byTarget = conn.sourceEvent === 'targetReached';
+            const numericEvent = (!pair && !byTarget && sourceType) ? getNumericEventFor(sourceType) : null;
 
             let editingIds = [conn.id];
             if (pair) {
@@ -7325,7 +7732,7 @@ END IF`);
                 aId: sourceInst.id, bId: targetInst.id, aInst: sourceInst, bInst: targetInst,
                 aType: sourceType, bType: targetType, bothIsA: sourceType.role === 'both',
                 sourceInst, sourceType, targetInst, targetType,
-                eventPair: pair, numericEvent,
+                eventPair: pair, numericEvent, byTarget,
                 isEditing: true, editingConnectionIds: editingIds
             };
 
@@ -7650,6 +8057,7 @@ END IF`);
                     
                     updateUIForLoggedIn();
                     closeAuthModal();
+                    if (currentUser.is_admin) refreshUsersBadge().catch(() => {});
                     
                     showAlert(currentLang === 'en' ? 'Login successful!' : 'Επιτυχής σύνδεση!', 'success');
                 } else {
@@ -7692,11 +8100,11 @@ END IF`);
                 const data = await response.json();
                 
                 if (response.ok) {
-                    showAuthAlert(currentLang === 'en' ? 'Account created! Please login.' : 'Λογαριασμός δημιουργήθηκε! Συνδεθείτε.', 'success');
+                    showAuthAlert(currentLang === 'en' ? 'Account created! Open the link we sent to your email, then login.' : 'Ο λογαριασμός δημιουργήθηκε! Ανοίξτε τον σύνδεσμο που στείλαμε στο email σας και μετά συνδεθείτε.', 'success');
                     setTimeout(() => {
                         switchAuthTab('login');
                         document.getElementById('loginEmail').value = email;
-                    }, 1500);
+                    }, 5000);
                 } else {
                     showAuthAlert(apiErrorText(data, tr('Registration failed. Check your email.', 'Η εγγραφή απέτυχε. Ελέγξτε το email σας.')), 'error');
                 }
@@ -7866,7 +8274,8 @@ END IF`);
                     // JSON.stringify drops undefined-valued keys, so this is
                     // a no-op for them.
                     timerConfig: c.timerConfig,
-                    plcScript: c.plcScript
+                    plcScript: c.plcScript,
+                    target: c.target
                 })),
                 connections: connections.map(conn => ({
                     id: conn.id,
@@ -7923,18 +8332,18 @@ END IF`);
             const updating = currentProjectId && !document.getElementById('saveAsNew').checked;
 
             try {
-                // Check project limit for non-admin users
+                // Κανόνες απλού χρήστη, ίδιοι με του server
                 if (!updating && !currentUser.is_admin) {
-                    const projectsResponse = await fetch(`${API_URL}/projects`, {
-                        headers: { 'Authorization': `Bearer ${authToken}` }
-                    });
-                    if (handleExpiredSession(projectsResponse)) return;
-                    const projects = await projectsResponse.json();
-                    
-                    if (projects.length >= 3) {
-                        showSaveAlert(currentLang === 'en' ? 
-                            'You can only save up to 3 projects. Delete one first.' : 
-                            'Μπορείτε να αποθηκεύσετε μέχρι 3 έργα. Διαγράψτε ένα πρώτα.', 'warning');
+                    await refreshCurrentUser();
+                    if (!currentUser) return;
+                    if (currentUser.email_verified === false) {
+                        showSaveAlert(verifyAlertHtml(), 'warning');
+                        return;
+                    }
+                    const projects = await api('/projects');
+                    if (!projects) return;
+                    if (projects.ok && projects.data.length >= projectLimit()) {
+                        showSaveAlert(limitAlertHtml(), 'warning');
                         return;
                     }
                 }
@@ -8002,7 +8411,7 @@ END IF`);
                 if (response.ok) {
                     renderProjectList(projects);
                 } else {
-                    showLoadAlert(tr('Failed to load projects', 'Τα έργα δεν φορτώθηκαν'), 'error');
+                    showLoadAlert(apiErrorText(projects, tr('Failed to load projects', 'Τα έργα δεν φορτώθηκαν')), 'error');
                 }
             } catch (error) {
                 showLoadAlert(connectionErrorText(), 'error');
@@ -8024,7 +8433,10 @@ END IF`);
                 return;
             }
             
-            listDiv.innerHTML = projects.map(p => {
+            const usage = currentUser.is_admin ? '' : `<div class="project-usage">${tr(`${projects.length} of ${projectLimit()} projects`, `${projects.length} από ${projectLimit()} έργα`)}
+                ${projects.length >= projectLimit() ? `<button type="button" class="alert-action" onclick="openSpaceModal()">${tr('Ask for more space', 'Ζήτησε περισσότερο χώρο')}</button>` : ''}</div>`;
+
+            listDiv.innerHTML = usage + projects.map(p => {
                 const date = new Date(p.updated_at).toLocaleDateString();
                 // p.data can be null for older saved projects (or any record
                 // missing a data payload) — reading .components off it directly
@@ -8064,7 +8476,7 @@ END IF`);
                 data.components.forEach(comp => {
                     const compData = componentTypes[currentLang].find(c => c.id === comp.componentId);
                     if (compData) {
-                        addComponent(compData, comp.x, comp.y, comp.id, comp.timerConfig, comp.plcScript);
+                        addComponent(compData, comp.x, comp.y, comp.id, comp.timerConfig, comp.plcScript, comp.target);
                     }
                 });
             }
@@ -8360,6 +8772,45 @@ END IF`);
          showComponentInfoPopup()/closeComponentInfoPopup(). Populated
          dynamically, positioned next to whichever ℹ️ icon was clicked. -->
     <div class="component-info-popup" id="componentInfoPopup"></div>
+
+    <!-- Αίτημα για περισσότερο χώρο -->
+    <div class="modal" id="spaceModal">
+        <div class="modal-content">
+            <button class="modal-close" onclick="closeModal('spaceModal')">×</button>
+            <h2 id="spaceTitle"></h2>
+            <div class="form-group">
+                <label id="spaceLabel" for="spaceMessage"></label>
+                <textarea id="spaceMessage" maxlength="1000"></textarea>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-cyan" onclick="sendSpaceRequest()"><span id="spaceSend"></span></button>
+            </div>
+            <div id="spaceAlert" style="margin-top: 15px;"></div>
+        </div>
+    </div>
+
+    <!-- Χρήστες (μόνο admin) -->
+    <div class="modal" id="usersModal">
+        <div class="modal-content">
+            <button class="modal-close" onclick="closeModal('usersModal')">×</button>
+            <h2 id="usersTitle"></h2>
+            <div class="form-group">
+                <input type="search" id="usersSearch" oninput="renderUsers()">
+            </div>
+            <div id="usersAlert"></div>
+            <div id="usersList"></div>
+        </div>
+    </div>
+
+    <!-- Μήνυμα που μένει μέχρι να το κλείσει ο χρήστης -->
+    <div class="modal" id="noticeModal">
+        <div class="modal-content" style="max-width: 420px;">
+            <p id="noticeText" style="margin-bottom: 22px; color: #e2e8f0; font-size: 15px; line-height: 1.6;"></p>
+            <div class="modal-actions">
+                <button class="btn btn-cyan" onclick="closeModal('noticeModal')"><span>OK</span></button>
+            </div>
+        </div>
+    </div>
 
     <!-- Γεμίζει από το printProject(), φαίνεται μόνο στο χαρτί -->
     <div id="printSheet"></div>
