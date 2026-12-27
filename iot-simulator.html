@@ -830,6 +830,12 @@
             transform: scale(1.05);
         }
 
+        /* Ανοιχτός editor: πάνω από τις διπλανές κάρτες, χωρίς μεγέθυνση */
+        .placed-component.editing {
+            z-index: 5;
+            transform: none;
+        }
+
         .placed-component.active {
             border-color: #10b981;
             box-shadow: 0 0 30px rgba(16, 185, 129, 0.6);
@@ -968,9 +974,67 @@
             gap: 6px;
         }
 
+        .plc-live {
+            display: grid;
+            gap: 4px;
+            margin-top: 8px;
+            padding-top: 7px;
+            border-top: 1px solid rgba(6, 182, 212, 0.2);
+            font-size: 11px;
+            color: #94a3b8;
+            font-variant-numeric: tabular-nums;
+        }
+        .plc-live:empty {
+            display: none;
+        }
+        .plc-live-row {
+            display: grid;
+            grid-template-columns: 52px 1fr 62px;
+            align-items: center;
+            gap: 6px;
+        }
+        .plc-live-row b {
+            color: #e2e8f0;
+            text-align: right;
+        }
+        .plc-live-row.on b,
+        .plc-live-row.on span {
+            color: #34d399;
+        }
+        .plc-bar {
+            height: 4px;
+            border-radius: 2px;
+            background: #334155;
+            overflow: hidden;
+        }
+        .plc-bar i {
+            display: block;
+            height: 100%;
+            width: 0;
+            background: #06b6d4;
+        }
+        .plc-live-row.on .plc-bar i {
+            background: #10b981;
+        }
+
+        .plc-help {
+            margin-top: 6px;
+            font-size: 11px;
+            color: #94a3b8;
+        }
+        .plc-help summary {
+            cursor: pointer;
+            color: #67e8f9;
+        }
+        .plc-help pre {
+            margin: 6px 0 0;
+            font: 11px/1.5 'Courier New', monospace;
+            color: #cbd5e1;
+        }
+
         .plc-script-textarea {
             width: 100%;
-            min-width: 180px;
+            min-width: 270px;
             background: rgba(30, 41, 59, 0.8);
             border: 1px solid rgba(148, 163, 184, 0.3);
             border-radius: 5px;
@@ -2001,6 +2065,13 @@
                         <div class="scenario-desc" id="scenario3Desc">Motion + PLC + Gateway</div>
                     </div>
                 </button>
+                <button class="scenario-btn" onclick="loadScenario('conveyor')">
+                    <span class="scenario-icon">⏱️</span>
+                    <div class="scenario-info">
+                        <div class="scenario-name" id="scenario4Name">Conveyor Belt</div>
+                        <div class="scenario-desc" id="scenario4Desc">Timers + Counter + PLC</div>
+                    </div>
+                </button>
             </div>
         </div>
     </div>
@@ -2903,8 +2974,15 @@
         //                          assignment only ever appears as the whole
         //                          statement "OUTx = <expression>")
         //   AND  OR  NOT           logical operators
-        //   IF <cond> THEN <stmts> [ELSE <stmts>] END IF
-        //   OUTx = <expression>
+        //   +  -  *  /  ( )        arithmetic
+        //   M1..M8                 memories, keep their value between scans
+        //   T1..T8 = TON|TOF|TP(<in>, <seconds>)         read as T1, T1.ET
+        //   C1..C8 = CTU(<count>, <reset>, <preset>)     read as C1, C1.CV
+        //            CTD(<count>, <load>, <preset>)
+        //   R_TRIG(<expr>)  F_TRIG(<expr>)               one-scan pulses
+        //   IF <cond> THEN <stmts> [ELSIF <cond> THEN <stmts>] [ELSE <stmts>] END IF
+        //   OUTx = <expression>    Mx = <expression>
+        //   Also accepted, as in SCL: :=  ;  END_IF  TRUE  FALSE
         //   // comment   or   # comment   (rest of line ignored)
         //   blank lines allowed anywhere
         //
@@ -2915,7 +2993,7 @@
         //     OUT1 = OFF
         //   END IF
 
-        const PLC_SCAN_INTERVAL_MS = 200;
+        const PLC_SCAN_INTERVAL_MS = 100;
 
         const DEFAULT_PLC_SCRIPT =
             'IF IN1 = ON AND IN2 > 30 THEN\n' +
@@ -2962,12 +3040,26 @@
 
                     const afterWs = line.slice(pos);
                     let m;
-                    if ((m = /^-?\d+(\.\d+)?/.exec(afterWs))) {
+                    if ((m = /^\d+(\.\d+)?/.exec(afterWs))) {
                         tokens.push({ type: 'NUMBER', value: parseFloat(m[0]), line: lineNum });
                         pos += m[0].length;
                     } else if ((m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(afterWs))) {
-                        tokens.push({ type: 'IDENT', value: m[0].toUpperCase(), line: lineNum });
+                        const word = m[0].toUpperCase();
+                        if (word === 'END_IF') {
+                            tokens.push({ type: 'IDENT', value: 'END', line: lineNum }, { type: 'IDENT', value: 'IF', line: lineNum });
+                        } else {
+                            tokens.push({ type: 'IDENT', value: word === 'TRUE' ? 'ON' : word === 'FALSE' ? 'OFF' : word, line: lineNum });
+                        }
                         pos += m[0].length;
+                    } else if ((m = /^:=/.exec(afterWs))) {
+                        tokens.push({ type: 'OP', value: '=', line: lineNum });
+                        pos += 2;
+                    } else if (afterWs[0] === ';') {
+                        tokens.push({ type: 'NEWLINE', line: lineNum });
+                        pos += 1;
+                    } else if (/^[-+*\/(),.]/.test(afterWs)) {
+                        tokens.push({ type: afterWs[0], value: afterWs[0], line: lineNum });
+                        pos += 1;
                     } else if ((m = /^(<>|>=|<=|=|>|<)/.exec(afterWs))) {
                         tokens.push({ type: 'OP', value: m[0], line: lineNum });
                         pos += m[0].length;
@@ -2989,17 +3081,25 @@
         // Grammar:
         //   Program    := Statement*
         //   Statement  := IfStatement | Assignment
-        //   IfStatement:= IF Expression THEN Statement* (ELSE Statement*)? END IF
-        //   Assignment := OUTx '=' Expression
+        //   IfStatement:= IF Expression THEN Statement* (ELSIF Expression THEN Statement*)* (ELSE Statement*)? END IF
+        //   Assignment := (OUTx | Mx) '=' Expression | (Tx | Cx) '=' BlockCall
         //   Expression := Or
         //   Or         := And (OR And)*
         //   And        := Not (AND Not)*
         //   Not        := NOT Not | Comparison
-        //   Comparison := Primary (CompOp Primary)?
-        //   Primary    := NUMBER | ON | OFF | IN1..IN4 | OUT1..OUT4
+        //   Comparison := Sum (CompOp Sum)?
+        //   Sum        := Product (('+' | '-') Product)*
+        //   Product    := Unary (('*' | '/') Unary)*
+        //   Unary      := '-' Unary | Primary
+        //   Primary    := NUMBER | ON | OFF | INx | OUTx | Mx | Tx[.Q|.ET] | Cx[.Q|.CV]
+        //                | (R_TRIG | F_TRIG) '(' Expression ')' | '(' Expression ')'
         function parsePlcScript(scriptText) {
             const tokens = tokenizePlcScript(scriptText);
             let pos = 0;
+            let edgeCount = 0;
+            const blocks = {};    // T1, C1... -> είδος μπλοκ
+            const reads = [];     // αναγνώσεις T/C, για έλεγχο στο τέλος
+            const memories = {};
 
             function peek() { return tokens[pos]; }
             function advance() { return tokens[pos++]; }
@@ -3007,6 +3107,7 @@
             function skipNewlines() { while (peek().type === 'NEWLINE') advance(); }
             function describe(t) {
                 if (t.type === 'EOF') return currentLang === 'en' ? 'end of script' : 'τέλος του script';
+                if (t.type === 'NEWLINE') return tr('end of line', 'τέλος γραμμής');
                 return t.value !== undefined ? String(t.value) : t.type;
             }
             function expectIdent(word) {
@@ -3035,20 +3136,69 @@
                 skipNewlines();
                 const t = peek();
                 if (t.type === 'IDENT' && t.value === 'IF') return parseIfStatement();
-                if (t.type === 'IDENT' && /^OUT[1-4]$/.test(t.value)) return parseAssignment();
+                if (t.type === 'IDENT' && /^(OUT[1-4]|M[1-8])$/.test(t.value)) return parseAssignment();
+                if (t.type === 'IDENT' && /^[TC][1-8]$/.test(t.value)) return parseBlock();
+                if (t.type === 'IDENT' && /^IN[1-4]$/.test(t.value)) {
+                    throw makePlcScriptError(tr(`${t.value} is an input, the script can only read it`, `Το ${t.value} είναι είσοδος, το script μόνο τη διαβάζει`), t.line);
+                }
                 throw makePlcScriptError(
-                    (currentLang === 'en' ? 'Expected "IF" or an OUT assignment but found "' : 'Αναμενόταν "IF" ή ανάθεση σε OUT αλλά βρέθηκε "') + describe(t) + '"',
+                    (currentLang === 'en' ? 'Expected IF, OUT, M, T or C but found "' : 'Αναμενόταν IF, OUT, M, T ή C αλλά βρέθηκε "') + describe(t) + '"',
                     t.line
                 );
             }
 
+            function expectSymbol(symbol) {
+                const t = peek();
+                if (t.type !== symbol) {
+                    throw makePlcScriptError(tr(`Expected "${symbol}" but found "`, `Αναμενόταν "${symbol}" αλλά βρέθηκε "`) + describe(t) + '"', t.line);
+                }
+                return advance();
+            }
+
+            // T1 = TON(IN1, 5)   C1 = CTU(IN2, IN3, 10)
+            function parseBlock() {
+                const target = advance();
+                const isTimer = target.value[0] === 'T';
+                const usage = isTimer ? `${target.value} = TON(IN1, 5)` : `${target.value} = CTU(IN1, IN2, 10)`;
+                const eq = peek();
+                if (!(eq.type === 'OP' && eq.value === '=')) {
+                    throw makePlcScriptError(tr(`Expected "=" after "${target.value}"`, `Αναμενόταν "=" μετά το "${target.value}"`), eq.line);
+                }
+                advance();
+                const name = peek();
+                if (name.type !== 'IDENT' || !(isTimer ? /^(TON|TOF|TP)$/ : /^(CTU|CTD)$/).test(name.value)) {
+                    throw makePlcScriptError(
+                        (isTimer ? tr('A timer needs TON, TOF or TP, e.g. ', 'Το χρονικό θέλει TON, TOF ή TP, π.χ. ')
+                                 : tr('A counter needs CTU or CTD, e.g. ', 'Ο μετρητής θέλει CTU ή CTD, π.χ. ')) + usage, name.line);
+                }
+                advance();
+                expectSymbol('(');
+                const args = [parseExpression()];
+                while (peek().type === ',') { advance(); args.push(parseExpression()); }
+                expectSymbol(')');
+                if (args.length !== (isTimer ? 2 : 3)) {
+                    throw makePlcScriptError(
+                        tr(`${name.value} takes ${isTimer ? 2 : 3} values, e.g. `, `Το ${name.value} θέλει ${isTimer ? 2 : 3} τιμές, π.χ. `) + usage, name.line);
+                }
+                if (blocks[target.value]) {
+                    throw makePlcScriptError(tr(`${target.value} is already used`, `Το ${target.value} χρησιμοποιείται ήδη`), target.line);
+                }
+                blocks[target.value] = name.value;
+                return { type: 'block', target: target.value, kind: name.value, args, line: target.line };
+            }
+
             function parseIfStatement() {
-                const ifTok = expectIdent('IF');
+                const ifTok = advance(); // IF ή ELSIF
                 const cond = parseExpression();
                 expectIdent('THEN');
-                const thenStmts = parseStatementList(['ELSE', 'END']);
+                const thenStmts = parseStatementList(['ELSIF', 'ELSE', 'END']);
                 let elseStmts = null;
                 skipNewlines();
+                if (peek().type === 'IDENT' && peek().value === 'ELSIF') {
+                    // Το ELSIF είναι ένα IF μέσα στο ELSE, με κοινό END IF
+                    elseStmts = [parseIfStatement()];
+                    return { type: 'if', cond, thenStmts, elseStmts, line: ifTok.line };
+                }
                 if (peek().type === 'IDENT' && peek().value === 'ELSE') {
                     advance();
                     elseStmts = parseStatementList(['END']);
@@ -3060,6 +3210,7 @@
 
             function parseAssignment() {
                 const target = advance();
+                if (target.value[0] === 'M') memories[target.value] = true;
                 skipNewlines();
                 const eq = peek();
                 if (!(eq.type === 'OP' && eq.value === '=')) {
@@ -3098,21 +3249,73 @@
                 return parseComparison();
             }
             function parseComparison() {
-                const left = parsePrimary();
+                const left = parseSum();
                 if (peek().type === 'OP') {
                     const op = advance().value;
-                    const right = parsePrimary();
+                    const right = parseSum();
                     return { type: 'compare', op, left, right };
                 }
                 return left;
             }
+            function parseSum() {
+                let left = parseProduct();
+                while (peek().type === '+' || peek().type === '-') {
+                    const op = advance().type;
+                    left = { type: 'math', op, left, right: parseProduct() };
+                }
+                return left;
+            }
+            function parseProduct() {
+                let left = parseUnary();
+                while (peek().type === '*' || peek().type === '/') {
+                    const op = advance().type;
+                    left = { type: 'math', op, left, right: parseUnary() };
+                }
+                return left;
+            }
+            function parseUnary() {
+                if (peek().type === '-') {
+                    advance();
+                    return { type: 'math', op: '-', left: { type: 'number', value: 0 }, right: parseUnary() };
+                }
+                return parsePrimary();
+            }
             function parsePrimary() {
                 const t = peek();
                 if (t.type === 'NUMBER') { advance(); return { type: 'number', value: t.value }; }
+                if (t.type === '(') {
+                    advance();
+                    const inner = parseExpression();
+                    expectSymbol(')');
+                    return inner;
+                }
                 if (t.type === 'IDENT') {
                     if (t.value === 'ON') { advance(); return { type: 'bool', value: true }; }
                     if (t.value === 'OFF') { advance(); return { type: 'bool', value: false }; }
                     if (/^(IN[1-4]|OUT[1-4])$/.test(t.value)) { advance(); return { type: 'var', name: t.value }; }
+                    if (/^M[1-8]$/.test(t.value)) { advance(); memories[t.value] = true; return { type: 'var', name: t.value }; }
+                    if (/^[TC][1-8]$/.test(t.value)) {
+                        advance();
+                        reads.push(t);
+                        let field = 'Q';
+                        if (peek().type === '.') {
+                            advance();
+                            const f = advance();
+                            const number = t.value[0] === 'T' ? 'ET' : 'CV';
+                            if (f.value !== 'Q' && f.value !== number) {
+                                throw makePlcScriptError(tr(`${t.value} has .Q and .${number}`, `Το ${t.value} έχει .Q και .${number}`), t.line);
+                            }
+                            field = f.value;
+                        }
+                        return { type: 'blockValue', name: t.value, field };
+                    }
+                    if (t.value === 'R_TRIG' || t.value === 'F_TRIG') {
+                        advance();
+                        expectSymbol('(');
+                        const expr = parseExpression();
+                        expectSymbol(')');
+                        return { type: 'edge', rising: t.value === 'R_TRIG', id: ++edgeCount, expr };
+                    }
                     throw makePlcScriptError(
                         (currentLang === 'en' ? 'Unexpected word "' : 'Μη αναμενόμενη λέξη "') + t.value + '"',
                         t.line
@@ -3131,6 +3334,14 @@
                     peek().line
                 );
             }
+            reads.forEach(function(t) {
+                if (!blocks[t.value]) {
+                    const usage = t.value[0] === 'T' ? `${t.value} = TON(IN1, 5)` : `${t.value} = CTU(IN1, IN2, 10)`;
+                    throw makePlcScriptError(tr(`${t.value} is not defined, e.g. `, `Το ${t.value} δεν έχει οριστεί, π.χ. `) + usage, t.line);
+                }
+            });
+            program.blocks = blocks;
+            program.memories = Object.keys(memories).sort();
             return program;
         }
 
@@ -3159,15 +3370,84 @@
                 case 'number': return node.value;
                 case 'bool': return node.value;
                 case 'var': return vars[node.name];
+                case 'blockValue': {
+                    const b = vars.mem.blocks[node.name];
+                    if (node.field === 'Q') return !!(b && b.q);
+                    return b ? (node.field === 'ET' ? b.et : b.cv) : 0;
+                }
+                case 'edge': {
+                    const now = plcTruthy(evalPlcExpr(node.expr, vars));
+                    const before = !!vars.mem.edges[node.id];
+                    vars.mem.edges[node.id] = now;
+                    return node.rising ? now && !before : !now && before;
+                }
+                case 'math': {
+                    const a = Number(evalPlcExpr(node.left, vars)) || 0;
+                    const b = Number(evalPlcExpr(node.right, vars)) || 0;
+                    if (node.op === '+') return a + b;
+                    if (node.op === '-') return a - b;
+                    if (node.op === '*') return a * b;
+                    return b === 0 ? 0 : a / b; // διαίρεση με το μηδέν δίνει 0
+                }
                 case 'not': return !plcTruthy(evalPlcExpr(node.expr, vars));
                 case 'logical': {
+                    // Πάντα και οι δύο πλευρές, για να μη χαθεί ένα R_TRIG
                     const l = plcTruthy(evalPlcExpr(node.left, vars));
-                    if (node.op === 'AND') return l && plcTruthy(evalPlcExpr(node.right, vars));
-                    return l || plcTruthy(evalPlcExpr(node.right, vars));
+                    const right = plcTruthy(evalPlcExpr(node.right, vars));
+                    return node.op === 'AND' ? l && right : l || right;
                 }
                 case 'compare':
                     return comparePlcValues(evalPlcExpr(node.left, vars), evalPlcExpr(node.right, vars), node.op);
                 default: return false;
+            }
+        }
+
+        function emptyPlcMemory() {
+            const mem = { blocks: {}, edges: {}, values: {} };
+            for (let i = 1; i <= 8; i++) mem.values['M' + i] = 0;
+            return mem;
+        }
+
+        // Χρονικά και μετρητές με τη συμπεριφορά του TIA Portal
+        function runPlcBlock(stmt, vars) {
+            const args = stmt.args.map(a => evalPlcExpr(a, vars));
+            let b = vars.mem.blocks[stmt.target];
+            if (!b || b.kind !== stmt.kind) {
+                b = vars.mem.blocks[stmt.target] = { kind: stmt.kind, in: false, q: false, et: 0, cv: 0, start: 0, preset: 0 };
+            }
+            const on = plcTruthy(args[0]);
+            const rising = on && !b.in;
+            const falling = !on && b.in;
+            b.in = on;
+
+            if (stmt.target[0] === 'C') {
+                b.preset = Number(args[2]) || 0;
+                if (stmt.kind === 'CTU') {
+                    if (rising) b.cv = Math.min(32767, b.cv + 1);
+                    if (plcTruthy(args[1])) b.cv = 0;
+                    b.q = b.cv >= b.preset;
+                } else {
+                    if (rising) b.cv = Math.max(-32768, b.cv - 1);
+                    if (plcTruthy(args[1])) b.cv = b.preset;
+                    b.q = b.cv <= 0;
+                }
+                return;
+            }
+
+            b.preset = Math.max(0, Number(args[1]) || 0);
+            const elapsed = () => Math.min(b.preset, Math.round((vars.now - b.start) / 10) / 100);
+            if (stmt.kind === 'TON') {
+                if (rising) b.start = vars.now;
+                b.et = on ? elapsed() : 0;
+                b.q = on && b.et >= b.preset;
+            } else if (stmt.kind === 'TOF') {
+                if (falling) b.start = vars.now;
+                if (on) { b.q = true; b.et = 0; }
+                else if (b.q) { b.et = elapsed(); b.q = b.et < b.preset; }
+            } else { // TP
+                if (rising && !b.q && b.preset > 0) { b.start = vars.now; b.q = true; }
+                if (b.q) { b.et = elapsed(); b.q = b.et < b.preset; }
+                if (!b.q && !on) b.et = 0;
             }
         }
 
@@ -3180,6 +3460,8 @@
                 }
             } else if (stmt.type === 'assign') {
                 vars[stmt.target] = evalPlcExpr(stmt.expr, vars);
+            } else if (stmt.type === 'block') {
+                runPlcBlock(stmt, vars);
             }
         }
 
@@ -3188,9 +3470,11 @@
         // touched by any executed assignment simply keeps its previous
         // value (matches real PLC scan-cycle semantics — outputs hold state
         // between scans).
-        function runPlcProgram(ast, inputs, previousOutputs) {
-            const vars = Object.assign({}, inputs, previousOutputs);
+        // mem holds what survives between scans: timers, counters, edges, M1-M8.
+        function runPlcProgram(ast, inputs, previousOutputs, mem, now) {
+            const vars = Object.assign({}, inputs, previousOutputs, mem.values, { mem, now });
             ast.forEach(stmt => execPlcStatement(stmt, vars));
+            Object.keys(mem.values).forEach(name => { mem.values[name] = vars[name]; });
             return { OUT1: vars.OUT1, OUT2: vars.OUT2, OUT3: vars.OUT3, OUT4: vars.OUT4 };
         }
 
@@ -3210,11 +3494,90 @@
             try {
                 state.plcAst = parsePlcScript(comp.plcScript || '');
                 state.plcError = null;
+                // Αλλαγή script ενώ τρέχει: οι χρόνοι και οι μετρήσεις μένουν,
+                // οι ακμές αριθμούνται από την αρχή.
+                if (!state.plcMem) state.plcMem = emptyPlcMemory();
+                state.plcMem.edges = {};
+                Object.keys(state.plcMem.blocks).forEach(name => {
+                    if (state.plcAst.blocks[name] !== state.plcMem.blocks[name].kind) delete state.plcMem.blocks[name];
+                });
             } catch (err) {
                 state.plcAst = null;
                 state.plcError = { message: err.message, line: err.plcScriptLine };
             }
             updatePlcErrorUI(componentId);
+            updatePlcLive(componentId);
+        }
+
+        // Μία γραμμή για κάθε χρονικό, μετρητή και μνήμη του script
+        function updatePlcLive(componentId) {
+            const el = document.getElementById(componentId);
+            const box = el && el.querySelector('.plc-live');
+            const state = componentRuntimeState[componentId];
+            if (!box || !state) return;
+
+            const ast = state.plcAst;
+            const names = ast ? Object.keys(ast.blocks).sort((a, b) => a[0] === b[0] ? a.localeCompare(b) : (a[0] === 'T' ? -1 : 1)).concat(ast.memories) : [];
+            const shape = names.map(n => n + (ast.blocks[n] || '')).join();
+            if (box.dataset.shape !== shape) {
+                box.dataset.shape = shape;
+                box.innerHTML = names.map(n => `<div class="plc-live-row" data-name="${n}"><span>${n} ${ast.blocks[n] || ''}</span>` +
+                    `<div class="${ast.blocks[n] ? 'plc-bar' : ''}"><i></i></div><b></b></div>`).join('');
+            }
+
+            const number = v => String(Math.round(v * 100) / 100);
+            Array.from(box.children).forEach(function(row) {
+                const name = row.dataset.name;
+                const b = state.plcMem && state.plcMem.blocks[name];
+                let text = '–', on = false, part = 0;
+                if (simulationRunning && ast.blocks[name]) {
+                    on = !!(b && b.q);
+                    const value = b ? (name[0] === 'T' ? b.et : b.cv) : 0;
+                    text = name[0] === 'T' ? `${value.toFixed(1)} / ${number(b ? b.preset : 0)}s` : `${value} / ${number(b ? b.preset : 0)}`;
+                    part = b && b.preset ? Math.max(0, Math.min(1, value / b.preset)) : 0;
+                } else if (simulationRunning) {
+                    const v = state.plcMem.values[name];
+                    on = plcTruthy(v);
+                    text = typeof v === 'boolean' ? (v ? 'ON' : 'OFF') : number(v);
+                }
+                row.classList.toggle('on', on);
+                const label = row.lastElementChild;
+                if (label.textContent !== text) label.textContent = text;
+                row.querySelector('i').style.width = part * 100 + '%';
+            });
+        }
+
+        // Γράφει είσοδο του PLC. Αν η τιμή αλλάξει δύο φορές πριν προλάβει να
+        // τη διαβάσει ένας κύκλος (γρήγορο πάτημα κουμπιού), η δεύτερη
+        // περιμένει τον επόμενο, αλλιώς ένας μετρητής θα έχανε παλμούς.
+        function writePlcInput(state, pin, value) {
+            if (!state.plcInputs) state.plcInputs = getDefaultPlcInputs();
+            const queues = state.plcQueues || (state.plcQueues = {});
+            const q = queues[pin] || (queues[pin] = { fresh: false, next: [] });
+            const same = (a, b) => plcTruthy(a) === plcTruthy(b);
+            if (q.next.length) {
+                if (same(q.next[q.next.length - 1], value)) q.next[q.next.length - 1] = value;
+                else if (q.next.length < 20) q.next.push(value);
+                else q.next[q.next.length - 1] = value;
+            } else if (q.fresh && !same(state.plcInputs[pin], value)) {
+                q.next.push(value);
+            } else {
+                state.plcInputs[pin] = value;
+                q.fresh = true;
+            }
+        }
+
+        function nextPlcInputs(state) {
+            let changed = false;
+            Object.keys(state.plcQueues || {}).forEach(function(pin) {
+                const q = state.plcQueues[pin];
+                q.fresh = q.next.length > 0;
+                if (q.fresh) {
+                    state.plcInputs[pin] = q.next.shift();
+                    changed = true;
+                }
+            });
+            return changed;
         }
 
         // Ζωντανές τιμές στους ακροδέκτες και κατάσταση RUN / STOP / ERROR
@@ -3267,10 +3630,15 @@
         // affecting any other component.
         function runPlcScan(componentId) {
             const state = componentRuntimeState[componentId];
-            if (!state || !state.plcAst) return;
+            if (!state) return;
+            if (!state.plcAst) {
+                if (nextPlcInputs(state)) updatePlcIo(componentId);
+                return;
+            }
 
-            const newOutputs = runPlcProgram(state.plcAst, state.plcInputs, state.plcOutputs);
-            const changed = Object.keys(newOutputs).some(key => newOutputs[key] !== state.plcOutputs[key]);
+            const newOutputs = runPlcProgram(state.plcAst, state.plcInputs, state.plcOutputs, state.plcMem, performance.now());
+            const inputsChanged = nextPlcInputs(state);
+            const changed = inputsChanged || Object.keys(newOutputs).some(key => newOutputs[key] !== state.plcOutputs[key]);
             ['OUT1', 'OUT2', 'OUT3', 'OUT4'].forEach(function(key) {
                 if (newOutputs[key] !== state.plcOutputs[key]) {
                     state.plcOutputs[key] = newOutputs[key];
@@ -3278,6 +3646,7 @@
                 }
             });
             if (changed) updatePlcIo(componentId);
+            updatePlcLive(componentId);
         }
 
         function clearPlcScanHandle(componentId) {
@@ -3350,8 +3719,7 @@
             // persistent on/off state, so it deliberately doesn't fall
             // through to updateComponentVisual()/state.on below.
             if (inst.componentId === 'plc' && /^setIN[1-4]$/.test(actionName)) {
-                if (!state.plcInputs) state.plcInputs = getDefaultPlcInputs();
-                state.plcInputs[actionName.slice(3)] = value;
+                writePlcInput(state, actionName.slice(3), value);
                 updatePlcIo(componentInstanceId);
                 state.lastAction = actionName;
                 return;
@@ -3641,7 +4009,10 @@
                 const el = document.getElementById(comp.id);
                 if (!el) return;
                 el.classList.remove('active', 'pressed');
-                if (comp.componentId === 'plc') updatePlcIo(comp.id);
+                if (comp.componentId === 'plc') {
+                    updatePlcIo(comp.id);
+                    updatePlcLive(comp.id);
+                }
                 const sliderWrap = el.querySelector('.sim-slider-wrap');
                 if (sliderWrap) sliderWrap.style.display = 'none';
 
@@ -3857,9 +4228,9 @@
                     '• <strong>Cyclic:</strong> ανάβει αμέσως στο \'start\', μετά εναλλάσσεται ON/OFF κάθε διάρκεια μέχρι να σταματήσει.'
             },
             plc: {
-                en: '<strong>IN1-IN4</strong> are 4 virtual inputs written by other components (via setIN1-setIN4); <strong>OUT1-OUT4</strong> are 4 virtual outputs your script controls, which fire OUT1changed-OUT4changed to drive other components. Write the script in the ⚙️ panel once placed. Example:' +
+                en: '<strong>IN1-IN4</strong> are 4 virtual inputs written by other components (via setIN1-setIN4); <strong>OUT1-OUT4</strong> are 4 virtual outputs your script controls, which fire OUT1changed-OUT4changed to drive other components. Write the script in the ⚙️ panel once placed. It also has timers (TON, TOF, TP), counters (CTU, CTD), memories M1-M8, edges and arithmetic: see Syntax in the same panel. Example:' +
                     '<code>IF IN1 = ON AND IN2 &gt; 30 THEN\n&nbsp;&nbsp;OUT1 = ON\nELSE\n&nbsp;&nbsp;OUT1 = OFF\nEND IF</code>',
-                gr: 'Τα <strong>IN1-IN4</strong> είναι 4 εικονικές είσοδοι που γράφονται από άλλα components (μέσω setIN1-setIN4)· τα <strong>OUT1-OUT4</strong> είναι 4 εικονικές έξοδοι που ελέγχει το script σου, οι οποίες πυροδοτούν OUT1changed-OUT4changed για να οδηγήσουν άλλα components. Γράψε το script στο πάνελ ⚙️ αφού το τοποθετήσεις. Παράδειγμα:' +
+                gr: 'Τα <strong>IN1-IN4</strong> είναι 4 εικονικές είσοδοι που γράφονται από άλλα components (μέσω setIN1-setIN4)· τα <strong>OUT1-OUT4</strong> είναι 4 εικονικές έξοδοι που ελέγχει το script σου, οι οποίες πυροδοτούν OUT1changed-OUT4changed για να οδηγήσουν άλλα components. Γράψε το script στο πάνελ ⚙️ αφού το τοποθετήσεις. Έχει και χρονικά (TON, TOF, TP), μετρητές (CTU, CTD), μνήμες M1-M8, ακμές και πράξεις: δες τη Σύνταξη στο ίδιο πάνελ. Παράδειγμα:' +
                     '<code>IF IN1 = ON AND IN2 &gt; 30 THEN\n&nbsp;&nbsp;OUT1 = ON\nELSE\n&nbsp;&nbsp;OUT1 = OFF\nEND IF</code>'
             },
             display: {
@@ -4023,6 +4394,33 @@
                     [1, 'OUT1changed', 2, 'publish'],
                     [1, 'OUT1changed', 3, 'trigger']
                 ]
+            },
+            // Ο διακόπτης ξεκινά την ταινία μετά από 3 s, περνά ένα κομμάτι
+            // το δευτερόλεπτο, στα 5 σταματά. Το μπουτόν μηδενίζει.
+            conveyor: {
+                components: [
+                    { type: 'switch', x: 20, y: 60 },
+                    { type: 'push-button', x: 20, y: 250 },
+                    {
+                        type: 'plc', x: 285, y: 30,
+                        script: {
+                            en: '// IN1 start, IN2 reset\n// Belt starts after 3 s\nT1 = TON(IN1 AND NOT C1, 3)\n// One piece per second\nT2 = TON(T1 AND NOT T2, 1)\n// Stop at 5 pieces\nC1 = CTU(T2, IN2, 5)\nOUT1 = T1\nOUT2 = C1.CV\nOUT3 = C1',
+                            gr: '// IN1 εκκίνηση, IN2 μηδενισμός\n// Η ταινία ξεκινά μετά από 3 s\nT1 = TON(IN1 AND NOT C1, 3)\n// Ένα κομμάτι το δευτερόλεπτο\nT2 = TON(T1 AND NOT T2, 1)\n// Σταματά στα 5 κομμάτια\nC1 = CTU(T2, IN2, 5)\nOUT1 = T1\nOUT2 = C1.CV\nOUT3 = C1'
+                        }
+                    },
+                    { type: 'motor', x: 580, y: 10 },
+                    { type: 'display', x: 580, y: 155 },
+                    { type: 'lamp', x: 580, y: 300 }
+                ],
+                connections: [
+                    [0, 'turnedOn', 2, 'setIN1'],
+                    [0, 'turnedOff', 2, 'setIN1'],
+                    [1, 'pressed', 2, 'setIN2'],
+                    [1, 'released', 2, 'setIN2'],
+                    [2, 'OUT1changed', 3, 'start'],
+                    [2, 'OUT2changed', 4, 'setValue'],
+                    [2, 'OUT3changed', 5, 'turnOn']
+                ]
             }
         };
 
@@ -4061,6 +4459,8 @@
                 scenario2Desc: 'Sensors + Actuators + Alarm',
                 scenario3Name: 'Inventory Tracking',
                 scenario3Desc: 'Motion + PLC + Gateway',
+                scenario4Name: 'Conveyor Belt',
+                scenario4Desc: 'Timers + Counter + PLC',
                 placeholderText: 'Drag components here',
                 statusText: 'Ready. Sign in to save projects.',
                 authModalTitle: 'Authentication',
@@ -4136,6 +4536,8 @@
                 scenario2Desc: 'Αισθητήρες + Ενεργοποιητές + Συναγερμός',
                 scenario3Name: 'Παρακολούθηση Αποθέματος',
                 scenario3Desc: 'Κίνηση + PLC + Πύλη',
+                scenario4Name: 'Μεταφορική Ταινία',
+                scenario4Desc: 'Χρονικά + Μετρητής + PLC',
                 placeholderText: 'Σύρετε εξαρτήματα εδώ',
                 statusText: 'Έτοιμο. Συνδεθείτε για αποθήκευση.',
                 authModalTitle: 'Πιστοποίηση',
@@ -4384,6 +4786,11 @@
                     const element = document.getElementById(comp.id);
                     if (element) {
                         element.querySelector('.placed-name').textContent = compData.name;
+                        if (comp.componentId === 'plc') {
+                            fillPlcHelp(element);
+                            const plcState = componentRuntimeState[comp.id];
+                            if (plcState && plcState.plcError) compilePlcScript(comp.id);
+                        }
                         if (SENSOR_SLIDER_CONFIG[comp.componentId]) setSensorModeUI(element, !!sensorAutoIntervals[comp.id]);
                         else if (simulationRunning && componentRuntimeState[comp.id]) updateComponentVisual(comp.id);
                     }
@@ -4442,6 +4849,8 @@
             document.getElementById('scenario2Desc').textContent = t.scenario2Desc;
             document.getElementById('scenario3Name').textContent = t.scenario3Name;
             document.getElementById('scenario3Desc').textContent = t.scenario3Desc;
+            document.getElementById('scenario4Name').textContent = t.scenario4Name;
+            document.getElementById('scenario4Desc').textContent = t.scenario4Desc;
             document.getElementById('placeholderText').textContent = t.placeholderText;
             document.getElementById('authModalTitle').textContent = t.authModalTitle;
             document.getElementById('loginTab').textContent = t.loginTab;
@@ -4775,6 +5184,7 @@
 
             placedComponents.push(component);
             renderPlacedComponent(component);
+            if (compData.id === 'plc') compilePlcScript(id);
             document.getElementById('canvasPlaceholder').style.display = 'none';
             updateStats();
             updateStatusMessage();
@@ -4804,6 +5214,54 @@
                 default:
                     return '--';
             }
+        }
+
+        function fillPlcHelp(el) {
+            const help = el.querySelector('.plc-help');
+            help.querySelector('summary').textContent = tr('Syntax', 'Σύνταξη');
+            help.querySelector('pre').textContent = tr(
+`IN1-IN4  OUT1-OUT4  M1-M8
+AND OR NOT  = <> > < >= <=  + - * /
+
+T1 = TON(IN1, 5)      ON after 5 s
+T1 = TOF(IN1, 5)      OFF after 5 s
+T1 = TP(IN1, 5)       5 s pulse
+C1 = CTU(IN2, IN3, 10)
+     (count, reset, preset)
+C1 = CTD(IN2, IN3, 10)
+     (count, load, preset)
+R_TRIG(IN1)  F_TRIG(IN1)
+
+T1  T1.ET    C1  C1.CV
+
+IF IN1 > 30 THEN
+  OUT1 = ON
+ELSIF IN1 > 20 THEN
+  M1 = M1 + 1
+ELSE
+  OUT1 = OFF
+END IF`,
+`IN1-IN4  OUT1-OUT4  M1-M8
+AND OR NOT  = <> > < >= <=  + - * /
+
+T1 = TON(IN1, 5)      ON μετά από 5 s
+T1 = TOF(IN1, 5)      OFF μετά από 5 s
+T1 = TP(IN1, 5)       παλμός 5 s
+C1 = CTU(IN2, IN3, 10)
+     (μέτρηση, μηδενισμός, όριο)
+C1 = CTD(IN2, IN3, 10)
+     (μέτρηση, φόρτωση, αρχή)
+R_TRIG(IN1)  F_TRIG(IN1)
+
+T1  T1.ET    C1  C1.CV
+
+IF IN1 > 30 THEN
+  OUT1 = ON
+ELSIF IN1 > 20 THEN
+  M1 = M1 + 1
+ELSE
+  OUT1 = OFF
+END IF`);
         }
 
         function renderPlacedComponent(component) {
@@ -4858,10 +5316,12 @@
             const plcSettingsHtml = isPlc ?
                 `<div class="plc-io">${[1, 2, 3, 4].map(n =>
                     plcPin('IN' + n, 'in', `<i></i>IN${n} <b>–</b>`) + plcPin('OUT' + n, 'out', `<b>–</b> OUT${n}<i></i>`)).join('')}</div>
+                <div class="plc-live"></div>
                 <button type="button" class="plc-settings-toggle" title="${currentLang === 'en' ? 'PLC script' : 'Script PLC'}">⚙️</button>
                 <div class="plc-settings-panel" style="display:none;">
-                    <textarea class="plc-script-textarea" rows="7" spellcheck="false"></textarea>
+                    <textarea class="plc-script-textarea" rows="10" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>
                     <div class="plc-script-error" style="display:none;"></div>
+                    <details class="plc-help"><summary></summary><pre></pre></details>
                 </div>` : '';
 
             div.innerHTML = `
@@ -4955,6 +5415,8 @@
 
                 textarea.value = component.plcScript;
 
+                fillPlcHelp(div);
+
                 [gearBtn, panel, textarea].forEach(function(el) {
                     el.addEventListener('mousedown', function(e) { e.stopPropagation(); });
                     el.addEventListener('click', function(e) { e.stopPropagation(); });
@@ -4962,7 +5424,15 @@
                 });
 
                 gearBtn.addEventListener('click', function() {
-                    panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+                    const open = panel.style.display === 'none';
+                    panel.style.display = open ? 'block' : 'none';
+                    div.classList.toggle('editing', open);
+                    if (!open) return;
+                    // Ο editor διαβάζεται μόνο σε κανονικό μέγεθος
+                    autoFit = false;
+                    if (zoom < 0.9) setZoom(1);
+                    canvas.scrollLeft = Math.max(0, div.offsetLeft * zoom - 10);
+                    canvas.scrollTop = Math.max(0, (div.offsetTop + panel.offsetTop) * zoom - 40);
                 });
 
                 // Mutates the SAME object stored in placedComponents (not a
@@ -6722,7 +7192,7 @@
             const scenario = scenarios[type];
             const placed = scenario.components.map(sc => {
                 const compData = componentTypes[currentLang].find(c => c.id === sc.type);
-                return addComponent(compData, sc.x, sc.y, null, null, sc.script);
+                return addComponent(compData, sc.x, sc.y, null, null, sc.script && sc.script.en ? sc.script[currentLang] : sc.script);
             });
             scenario.connections.forEach(([source, sourceEvent, target, targetAction]) => {
                 connections.push({
