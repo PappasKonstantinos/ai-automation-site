@@ -1018,6 +1018,9 @@
         }
 
         .plc-help {
+            /* Να μη φαρδαίνει την κάρτα ο οδηγός */
+            width: 0;
+            min-width: 100%;
             margin-top: 6px;
             font-size: 11px;
             color: #94a3b8;
@@ -1028,7 +1031,8 @@
         }
         .plc-help pre {
             margin: 6px 0 0;
-            font: 11px/1.5 'Courier New', monospace;
+            overflow-x: auto;
+            font: 10.5px/1.5 'Courier New', monospace;
             color: #cbd5e1;
         }
 
@@ -1739,6 +1743,109 @@
             background: linear-gradient(135deg, #0891b2 0%, #059669 100%);
         }
 
+        .plc-scl-btn {
+            display: block;
+            margin-top: 6px;
+            padding: 6px 10px;
+            border: 1px solid rgba(6, 182, 212, 0.35);
+            border-radius: 6px;
+            background: rgba(6, 182, 212, 0.1);
+            color: #67e8f9;
+            font: inherit;
+            font-size: 11px;
+            cursor: pointer;
+        }
+        .plc-scl-btn:hover {
+            background: rgba(6, 182, 212, 0.22);
+        }
+
+        /* Εκτύπωση: μόνο το φύλλο, μαύρο σε άσπρο */
+        #printSheet {
+            display: none;
+        }
+        @page {
+            size: A4 landscape;
+            margin: 12mm;
+        }
+        @media print {
+            body.printing {
+                background: #fff;
+                color: #111;
+                min-height: 0;
+                overflow: visible;
+            }
+            body.printing > * {
+                display: none !important;
+            }
+            body.printing > #printSheet {
+                display: block !important;
+                font-size: 10.5pt;
+                line-height: 1.4;
+            }
+            #printSheet header,
+            #printSheet footer {
+                display: flex;
+                justify-content: space-between;
+                align-items: baseline;
+                gap: 10mm;
+            }
+            #printSheet header {
+                border-bottom: 1.5pt solid #0e7490;
+                padding-bottom: 2mm;
+                margin-bottom: 4mm;
+            }
+            #printSheet h1 {
+                font-size: 17pt;
+            }
+            #printSheet h2 {
+                font-size: 12pt;
+                margin: 6mm 0 2mm;
+                break-after: avoid;
+            }
+            #printSheet img {
+                display: block;
+                max-width: 100%;
+                max-height: 145mm;
+                margin: 0 auto;
+            }
+            #printSheet .print-desc {
+                margin-bottom: 3mm;
+            }
+            #printSheet .print-lists {
+                break-before: page;
+            }
+            #printSheet table {
+                width: 100%;
+                border-collapse: collapse;
+            }
+            #printSheet th,
+            #printSheet td {
+                border: 0.5pt solid #94a3b8;
+                padding: 1.2mm 2mm;
+                text-align: left;
+                vertical-align: top;
+            }
+            #printSheet th {
+                background: #e8f1f4;
+                print-color-adjust: exact;
+                -webkit-print-color-adjust: exact;
+            }
+            #printSheet tr {
+                break-inside: avoid;
+            }
+            #printSheet pre {
+                font: 9.5pt/1.45 'Courier New', monospace;
+                white-space: pre-wrap;
+                border: 0.5pt solid #94a3b8;
+                padding: 3mm;
+            }
+            #printSheet footer {
+                margin-top: 6mm;
+                font-size: 9pt;
+                color: #475569;
+            }
+        }
+
         /* Responsive */
         @media (max-width: 1200px) {
             .container {
@@ -1970,6 +2077,10 @@
                 <button class="btn btn-orange" onclick="exportToPNG()">
                     <span class="btn-icon">📸</span>
                     <span id="exportBtnText">Export PNG</span>
+                </button>
+                <button class="btn btn-orange" onclick="printProject()">
+                    <span class="btn-icon">🖨️</span>
+                    <span id="printBtnText">Print</span>
                 </button>
                 <button class="btn btn-dark" onclick="clearCanvas()">
                     <span class="btn-icon">🗑️</span>
@@ -3354,8 +3465,8 @@
                 const eq = bothBoolable ? (!!a === !!b) : (Number(a) === Number(b));
                 return op === '=' ? eq : !eq;
             }
-            const an = bothBoolable ? Number(!!a) : Number(a);
-            const bn = bothBoolable ? Number(!!b) : Number(b);
+            const an = Number(a); // OFF = 0, ON = 1
+            const bn = Number(b);
             switch (op) {
                 case '>': return an > bn;
                 case '<': return an < bn;
@@ -3476,6 +3587,205 @@
             ast.forEach(stmt => execPlcStatement(stmt, vars));
             Object.keys(mem.values).forEach(name => { mem.values[name] = vars[name]; });
             return { OUT1: vars.OUT1, OUT2: vars.OUT2, OUT3: vars.OUT3, OUT4: vars.OUT4 };
+        }
+
+        // ---- SCL export (TIA Portal, S7-1200 / S7-1500) ----
+        // Γράφει το script ως Function Block. Κάθε μεταβλητή γίνεται Real αν
+        // κάπου δέχεται ή συγκρίνεται με αριθμό, αλλιώς Bool. numericInputs:
+        // οι είσοδοι που τροφοδοτούνται από αναλογικό αισθητήρα.
+        function plcScriptToScl(script, numericInputs, comments) {
+            const ast = parsePlcScript(script);
+            const real = {};
+            (numericInputs || []).forEach(n => { real[n] = true; });
+
+            function isReal(node) {
+                if (node.type === 'number' || node.type === 'math') return true;
+                if (node.type === 'var') return !!real[node.name];
+                return node.type === 'blockValue' && node.field !== 'Q';
+            }
+            let changed;
+            const mark = node => {
+                if (node.type === 'var' && !real[node.name]) { real[node.name] = true; changed = true; }
+            };
+            function visit(node) {
+                if (!node) return;
+                if (Array.isArray(node)) { node.forEach(visit); return; }
+                [node.cond, node.expr, node.left, node.right, node.args, node.thenStmts, node.elseStmts].forEach(visit);
+                if (node.type === 'assign' && isReal(node.expr)) mark({ type: 'var', name: node.target });
+                if (node.type === 'math') { mark(node.left); mark(node.right); }
+                if (node.type === 'compare') {
+                    if (isReal(node.left)) mark(node.right);
+                    if (isReal(node.right)) mark(node.left);
+                }
+                if (node.type === 'block') node.args.slice(node.target[0] === 'T' ? 1 : 2).forEach(mark);
+            }
+            do { changed = false; visit(ast); } while (changed);
+
+            // Τα T1, C1, M1 είναι απόλυτες διευθύνσεις στη Siemens, άρα άλλα ονόματα
+            const tag = n => '#' + n.replace(/^T(?=\d)/, 'Timer').replace(/^C(?=\d)/, 'Counter').replace(/^M(?=\d)/, 'Memory');
+            const num = v => {
+                const t = String(Math.round(v * 1e6) / 1e6);
+                return t.includes('.') ? t : t + '.0';
+            };
+
+            let edgeCount = 0;
+            let before = []; // κλήσεις R_TRIG/F_TRIG που μπαίνουν πριν την εντολή
+
+            function bool(node) {
+                switch (node.type) {
+                    case 'number': return node.value !== 0 ? 'TRUE' : 'FALSE';
+                    case 'bool': return node.value ? 'TRUE' : 'FALSE';
+                    case 'not': return 'NOT ' + bool(node.expr).replace(/^(?![#(]|TRUE$|FALSE$)(.*)$/, '($1)');
+                    case 'logical': return `(${bool(node.left)} ${node.op} ${bool(node.right)})`;
+                    case 'compare': {
+                        const equality = node.op === '=' || node.op === '<>';
+                        if (equality && !(isReal(node.left) && isReal(node.right))) return `(${bool(node.left)} ${node.op} ${bool(node.right)})`;
+                        return `(${value(node.left)} ${node.op} ${value(node.right)})`;
+                    }
+                    case 'edge': {
+                        const clk = bool(node.expr);
+                        const name = '#Edge' + (++edgeCount);
+                        edges.push([name.slice(1), node.rising ? 'R_TRIG' : 'F_TRIG']);
+                        before.push(`${name}(CLK := ${clk});`);
+                        return name + '.Q';
+                    }
+                    case 'blockValue': if (node.field === 'Q') return tag(node.name) + '.Q';
+                }
+                if (node.type === 'var' && !real[node.name]) return tag(node.name);
+                return `(${value(node)} <> 0.0)`;
+            }
+
+            function value(node) {
+                if (!isReal(node)) return `SEL(G := ${bool(node)}, IN0 := 0.0, IN1 := 1.0)`;
+                if (node.type === 'number') return num(node.value);
+                if (node.type === 'var') return tag(node.name);
+                if (node.type === 'blockValue') {
+                    return node.field === 'CV' ? `INT_TO_REAL(${tag(node.name)}.CV)` : `(DINT_TO_REAL(TIME_TO_DINT(${tag(node.name)}.ET)) / 1000.0)`;
+                }
+                if (node.op === '-' && node.left.type === 'number' && node.left.value === 0) return `(-${value(node.right)})`;
+                const a = value(node.left), b = value(node.right);
+                if (node.op === '/' && !(node.right.type === 'number' && node.right.value !== 0)) {
+                    return `SEL(G := (${b} = 0.0), IN0 := ${a} / ${b}, IN1 := 0.0)`;
+                }
+                return `(${a} ${node.op} ${b})`;
+            }
+
+            const edges = [];
+            const out = [];
+            const notes = [];
+            (script || '').split('\n').forEach(function(line, i) {
+                const m = /(?:\/\/|#)(.*)$/.exec(line);
+                if (m && m[1].trim()) notes.push({ line: i + 1, text: m[1].trim() });
+            });
+            function flushNotes(line, pad) {
+                while (notes.length && notes[0].line <= line) out.push(pad + '// ' + notes.shift().text);
+            }
+            function put(pad, text) {
+                before.forEach(b => out.push(pad + b));
+                before = [];
+                out.push(pad + text);
+            }
+
+            function statements(list, pad) {
+                list.forEach(stmt => {
+                    flushNotes(stmt.line, pad);
+                    if (stmt.type === 'if') { ifStatement(stmt, pad); return; }
+                    if (stmt.type === 'assign') {
+                        const text = real[stmt.target] ? value(stmt.expr) : bool(stmt.expr);
+                        put(pad, `${tag(stmt.target)} := ${text.replace(/^\((.*)\)$/, (all, inner) => balanced(inner) ? inner : all)};`);
+                        return;
+                    }
+                    const a = stmt.args, constant = n => n.type === 'number';
+                    if (stmt.target[0] === 'T') {
+                        const pt = constant(a[1]) ? `T#${Math.round(a[1].value * 1000)}ms` : `DINT_TO_TIME(REAL_TO_DINT(${value(a[1])} * 1000.0))`;
+                        put(pad, `${tag(stmt.target)}(IN := ${bool(a[0])}, PT := ${pt});`);
+                    } else {
+                        const pv = constant(a[2]) ? Math.ceil(a[2].value) : `REAL_TO_INT(${value(a[2])})`;
+                        const pins = stmt.kind === 'CTU' ? ['CU', 'R'] : ['CD', 'LD'];
+                        put(pad, `${tag(stmt.target)}(${pins[0]} := ${bool(a[0])}, ${pins[1]} := ${bool(a[1])}, PV := ${pv});`);
+                    }
+                });
+            }
+
+            // Βγάζει εξωτερικές παρενθέσεις μόνο όταν περικλείουν όλη την έκφραση
+            function balanced(text) {
+                let depth = 0;
+                for (const c of text) {
+                    if (c === '(') depth++;
+                    if (c === ')' && --depth < 0) return false;
+                }
+                return depth === 0;
+            }
+
+            function ifStatement(stmt, pad) {
+                put(pad, `IF ${bool(stmt.cond)} THEN`);
+                statements(stmt.thenStmts, pad + '    ');
+                if (stmt.elseStmts) {
+                    out.push(pad + 'ELSE');
+                    statements(stmt.elseStmts, pad + '    ');
+                }
+                out.push(pad + 'END_IF;');
+            }
+            statements(ast, '    ');
+            flushNotes(Infinity, '    ');
+
+            const type = n => real[n] ? 'Real' : 'Bool';
+            const declare = (n, t) => `        ${n} : ${t};` + (comments && comments[n] ? `   // ${comments[n]}` : '');
+            const statics = Object.keys(ast.blocks).sort().map(n => declare(tag(n).slice(1), ast.blocks[n] + (n[0] === 'T' ? '_TIME' : '_INT')))
+                .concat(edges.map(e => declare(e[0], e[1])))
+                .concat(ast.memories.map(n => declare(tag(n).slice(1), type(n))));
+
+            return [
+                'FUNCTION_BLOCK "FB_IoT_Simulator"',
+                "{ S7_Optimized_Access := 'TRUE' }",
+                'VERSION : 0.1',
+                '    VAR_INPUT',
+                ...[1, 2, 3, 4].map(n => declare('IN' + n, type('IN' + n))),
+                '    END_VAR',
+                '',
+                '    VAR_OUTPUT',
+                ...[1, 2, 3, 4].map(n => declare('OUT' + n, type('OUT' + n))),
+                '    END_VAR',
+                '',
+                ...(statics.length ? ['    VAR', ...statics, '    END_VAR', ''] : []),
+                '',
+                'BEGIN',
+                '    // ' + tr('Exported from ai-automation.gr/iot-simulator', 'Εξαγωγή από ai-automation.gr/iot-simulator'),
+                '    // ' + tr('Learning example. Check it before using it on a real machine.', 'Εκπαιδευτικό παράδειγμα. Θέλει έλεγχο πριν από χρήση σε πραγματική μηχανή.'),
+                ...out,
+                'END_FUNCTION_BLOCK',
+                ''
+            ].join('\r\n');
+        }
+
+        function exportScl(componentId) {
+            const comp = getComponentInstanceById(componentId);
+            const numeric = [], comments = {};
+            const note = (pin, text) => {
+                if (!comments[pin]) comments[pin] = text;
+                else if (!comments[pin].split(', ').includes(text)) comments[pin] += ', ' + text;
+            };
+            connections.forEach(function(conn) {
+                const pins = linePins(conn);
+                if (conn.target === componentId && pins.to) {
+                    if (NUMERIC_EVENTS.includes(conn.sourceEvent)) numeric.push(pins.to);
+                    note(pins.to, getComponentInstanceById(conn.source).name);
+                }
+                if (conn.source === componentId && pins.from) note(pins.from, getComponentInstanceById(conn.target).name);
+            });
+
+            let text;
+            try {
+                text = plcScriptToScl(comp.plcScript, numeric, comments);
+            } catch (e) {
+                showAlert(tr('Fix the script error first', 'Διόρθωσε πρώτα το σφάλμα στο script'), 'warning');
+                return;
+            }
+            // BOM: χωρίς αυτό το TIA Portal χαλάει τα ελληνικά στα σχόλια
+            const url = URL.createObjectURL(new Blob(['\ufeff' + text], { type: 'text/plain;charset=utf-8' }));
+            downloadFile('FB_IoT_Simulator.scl', url);
+            setTimeout(() => URL.revokeObjectURL(url), 10000);
+            showAlert(tr('In TIA Portal: External source files > Add, then right click > Generate blocks', 'Στο TIA Portal: External source files > Add, μετά δεξί κλικ > Generate blocks'), 'success');
         }
 
         // ---- Compile + scan-cycle wiring ----
@@ -4831,6 +5141,7 @@
             document.getElementById('saveBtnText').textContent = t.saveBtnText;
             document.getElementById('loadBtnText').textContent = t.loadBtnText;
             document.getElementById('exportBtnText').textContent = t.exportBtnText;
+            document.getElementById('printBtnText').textContent = tr('Print', 'Εκτύπωση');
             if (document.getElementById('connectBtnText')) document.getElementById('connectBtnText').textContent = t.connectBtnText;
             if (document.getElementById('connectionCancelText')) document.getElementById('connectionCancelText').textContent = t.connectionCancelText;
             if (document.getElementById('connectionSaveText')) document.getElementById('connectionSaveText').textContent = t.connectionSaveText;
@@ -5217,6 +5528,7 @@
         }
 
         function fillPlcHelp(el) {
+            el.querySelector('.plc-scl-btn').textContent = tr('⬇ SCL for TIA Portal', '⬇ SCL για TIA Portal');
             const help = el.querySelector('.plc-help');
             help.querySelector('summary').textContent = tr('Syntax', 'Σύνταξη');
             help.querySelector('pre').textContent = tr(
@@ -5321,6 +5633,7 @@ END IF`);
                 <div class="plc-settings-panel" style="display:none;">
                     <textarea class="plc-script-textarea" rows="10" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>
                     <div class="plc-script-error" style="display:none;"></div>
+                    <button type="button" class="plc-scl-btn"></button>
                     <details class="plc-help"><summary></summary><pre></pre></details>
                 </div>` : '';
 
@@ -5416,6 +5729,7 @@ END IF`);
                 textarea.value = component.plcScript;
 
                 fillPlcHelp(div);
+                div.querySelector('.plc-scl-btn').addEventListener('click', () => exportScl(component.id));
 
                 [gearBtn, panel, textarea].forEach(function(el) {
                     el.addEventListener('mousedown', function(e) { e.stopPropagation(); });
@@ -5980,44 +6294,116 @@ END IF`);
         }
 
         // ==================== PNG EXPORT ====================
+        // Όλο το σχέδιο στο 100%, ό,τι zoom κι αν έχει η οθόνη.
+        // forPaper: άσπρο φόντο και κομμένο στα εξαρτήματα.
+        function renderDiagram(forPaper) {
+            const canvas = document.getElementById('canvas');
+            const size = contentSize();
+            const width = forPaper ? size.width + 20 : Math.max(canvas.clientWidth, size.width + 20);
+            const height = forPaper ? size.height + 20 : Math.max(canvas.clientHeight, size.height + 20);
+
+            return html2canvas(canvas, {
+                backgroundColor: forPaper ? '#ffffff' : '#0f1923',
+                scale: 2,
+                width,
+                height,
+                ignoreElements: el => el.classList.contains('component-remove') || el.classList.contains('canvas-placeholder') ||
+                    el.classList.contains('connection-pulse') || el.classList.contains('connection-hit') ||
+                    (forPaper && ['plc-settings-panel', 'plc-settings-toggle', 'timer-settings-toggle', 'sim-slider-wrap'].some(c => el.classList.contains(c))),
+                onclone: doc => {
+                    const c = doc.getElementById('canvas');
+                    c.style.overflow = 'visible';
+                    c.style.width = width + 'px';
+                    c.style.height = height + 'px';
+                    doc.getElementById('stage').style.transform = 'none';
+                    if (!forPaper) return;
+
+                    c.style.background = '#ffffff';
+                    c.style.border = 'none';
+                    const style = doc.createElement('style');
+                    style.textContent = `
+                        #canvas .placed-component { background: #fff !important; border-color: #334155 !important; box-shadow: none !important; animation: none !important; }
+                        #canvas .placed-component * { color: #111 !important; text-shadow: none !important; }
+                        #canvas .placed-icon { filter: none !important; }
+                        #canvas .plc-pin i, #canvas .plc-bar { background: #94a3b8 !important; box-shadow: none !important; }`;
+                    doc.head.appendChild(style);
+                    c.querySelectorAll('.connection-line').forEach(p => p.setAttribute('stroke', '#0e7490'));
+                    c.querySelectorAll('.connection-arrow').forEach(p => p.setAttribute('fill', '#0e7490'));
+                }
+            });
+        }
+
+        function downloadFile(name, url) {
+            const link = document.createElement('a');
+            link.download = name;
+            link.href = url;
+            link.click();
+        }
+
         async function exportToPNG() {
             if (placedComponents.length === 0) {
                 showAlert(tr('Add components first', 'Προσθέστε εξαρτήματα πρώτα'), 'warning');
                 return;
             }
 
-            const canvas = document.getElementById('canvas');
-            const size = contentSize();
-            const width = Math.max(canvas.clientWidth, size.width + 20);
-            const height = Math.max(canvas.clientHeight, size.height + 20);
-
             try {
-                const image = await html2canvas(canvas, {
-                    backgroundColor: '#0f1923',
-                    scale: 2,
-                    // Όλο το σχέδιο στο 100%, ό,τι zoom κι αν έχει η οθόνη
-                    width,
-                    height,
-                    ignoreElements: el => el.classList.contains('component-remove') || el.classList.contains('canvas-placeholder') ||
-                        el.classList.contains('connection-pulse') || el.classList.contains('connection-hit'),
-                    onclone: doc => {
-                        const c = doc.getElementById('canvas');
-                        c.style.overflow = 'visible';
-                        c.style.width = width + 'px';
-                        c.style.height = height + 'px';
-                        doc.getElementById('stage').style.transform = 'none';
-                    }
-                });
-
-                const link = document.createElement('a');
-                link.download = 'iot-setup-' + Date.now() + '.png';
-                link.href = image.toDataURL();
-                link.click();
-
+                const image = await renderDiagram(false);
+                downloadFile('iot-setup-' + Date.now() + '.png', image.toDataURL());
                 showAlert(tr('PNG exported!', 'Η εικόνα κατέβηκε!'), 'success');
             } catch (error) {
                 showAlert(tr('Export failed. Please try again.', 'Η εξαγωγή απέτυχε. Δοκιμάστε ξανά.'), 'error');
                 console.error('Export error:', error);
+            }
+        }
+
+        // ==================== PRINT ====================
+        // Πρώτη σελίδα το σχέδιο, μετά οι συνδέσεις, οι ρυθμίσεις και τα scripts.
+        async function printProject() {
+            if (placedComponents.length === 0) {
+                showAlert(tr('Add components first', 'Προσθέστε εξαρτήματα πρώτα'), 'warning');
+                return;
+            }
+
+            try {
+                const image = await renderDiagram(true);
+                const info = currentProjectInfo || { name: 'IoT Builder', description: '' };
+                const nameOf = id => escapeHtml(getComponentInstanceById(id).name);
+
+                const rows = connections.map((conn, i) => {
+                    const source = getComponentInstanceById(conn.source);
+                    if (!source || !getComponentInstanceById(conn.target)) return '';
+                    return `<tr><td>${i + 1}</td><td>${nameOf(conn.source)}</td><td>${nameOf(conn.target)}</td>` +
+                        `<td>${escapeHtml(describeConnectionLogic(conn, source))}</td></tr>`;
+                }).join('');
+
+                const timers = placedComponents.filter(c => c.timerConfig).map(c =>
+                    `<li>${escapeHtml(c.name)}: ${escapeHtml(c.timerConfig.mode)}, ${escapeHtml(c.timerConfig.duration)} ${escapeHtml(c.timerConfig.unit)}</li>`).join('');
+
+                const scripts = placedComponents.filter(c => c.componentId === 'plc').map(c =>
+                    `<h2>${tr('Script', 'Script')}: ${escapeHtml(c.name)}</h2><pre>${escapeHtml(c.plcScript)}</pre>`).join('');
+
+                const sheet = document.getElementById('printSheet');
+                sheet.innerHTML = `
+                    <header><h1>${escapeHtml(info.name)}</h1><span>${new Date().toLocaleDateString(currentLang === 'gr' ? 'el-GR' : 'en-GB')}</span></header>
+                    ${info.description ? `<p class="print-desc">${escapeHtml(info.description)}</p>` : ''}
+                    <img alt="" src="${image.toDataURL()}">
+                    ${rows || timers || scripts ? `<section class="print-lists">
+                        ${rows ? `<h2>${tr('Connections', 'Συνδέσεις')}</h2><table><thead><tr><th>#</th><th>${tr('Source', 'Πηγή')}</th><th>${tr('Target', 'Στόχος')}</th><th>${tr('Logic', 'Λογική')}</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
+                        ${timers ? `<h2>${tr('Timers', 'Χρονοδιακόπτες')}</h2><ul>${timers}</ul>` : ''}
+                        ${scripts}
+                    </section>` : ''}
+                    <footer><span>IoT Simulator</span><span>ai-automation.gr/iot-simulator</span></footer>`;
+                await sheet.querySelector('img').decode();
+
+                document.body.classList.add('printing');
+                window.addEventListener('afterprint', function() {
+                    document.body.classList.remove('printing');
+                }, { once: true });
+                window.print();
+            } catch (error) {
+                document.body.classList.remove('printing');
+                showAlert(tr('Printing failed. Please try again.', 'Η εκτύπωση απέτυχε. Δοκιμάστε ξανά.'), 'error');
+                console.error('Print error:', error);
             }
         }
 
@@ -7974,5 +8360,8 @@ END IF`);
          showComponentInfoPopup()/closeComponentInfoPopup(). Populated
          dynamically, positioned next to whichever ℹ️ icon was clicked. -->
     <div class="component-info-popup" id="componentInfoPopup"></div>
+
+    <!-- Γεμίζει από το printProject(), φαίνεται μόνο στο χαρτί -->
+    <div id="printSheet"></div>
 </body>
 </html>
