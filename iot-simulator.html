@@ -730,6 +730,60 @@
             touch-action: none;
         }
 
+        /* Γραμμές σύνδεσης: πίσω από τα εξαρτήματα. Τα χρώματα μπαίνουν ως
+           attributes από το drawConnectionLines(), γιατί το Export PNG δεν
+           βλέπει το CSS μέσα σε SVG. */
+        .connection-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            pointer-events: none;
+        }
+        .connection-hit {
+            pointer-events: stroke;
+            cursor: pointer;
+        }
+        .connection-hit:hover + .connection-line {
+            stroke-width: 4;
+        }
+
+        /* Ακροδέκτες PLC */
+        .plc-io {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 3px 10px;
+            margin-top: 8px;
+            font-size: 11px;
+            font-variant-numeric: tabular-nums;
+        }
+        .plc-pin {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            min-width: 66px;
+            color: #94a3b8;
+        }
+        .plc-pin.out {
+            justify-content: flex-end;
+        }
+        .plc-pin b {
+            color: #e2e8f0;
+        }
+        .plc-pin i {
+            width: 7px;
+            height: 7px;
+            flex: none;
+            border-radius: 50%;
+            background: #334155;
+        }
+        .plc-pin.on i {
+            background: #10b981;
+            box-shadow: 0 0 6px #10b981;
+        }
+        .plc-pin.on b {
+            color: #34d399;
+        }
+
         .placed-component:hover {
             border-color: #06b6d4;
             box-shadow: 0 0 30px rgba(6, 182, 212, 0.5);
@@ -2441,6 +2495,7 @@
         function fireEvent(componentInstanceId, eventName, value = null) {
             if (!simulationRunning) return;
             eventCounter++;
+            clearPairedSignals(componentInstanceId, eventName);
 
             connections.forEach(function(conn) {
                 if (conn.source !== componentInstanceId || conn.sourceEvent !== eventName) return;
@@ -2466,6 +2521,7 @@
                 // ignore it (they're simple on/off), but generic value-sink
                 // targets like Display's "setValue" use it directly.
                 let action = conn.targetAction;
+                signalConnection(conn, value);
 
                 // Έξοδος PLC: η σύνδεση ακολουθεί την τιμή, όπως ένα πηνίο.
                 // Όταν το OUT γίνεται OFF εκτελείται η αντίθετη ενέργεια
@@ -3104,6 +3160,26 @@
             updatePlcErrorUI(componentId);
         }
 
+        // Ζωντανές τιμές στους ακροδέκτες και κατάσταση RUN / STOP / ERROR
+        function updatePlcIo(componentId) {
+            const el = document.getElementById(componentId);
+            if (!el) return;
+            const state = componentRuntimeState[componentId] || {};
+            const error = state.plcError;
+
+            el.querySelector('.placed-value').textContent = error ? 'ERROR' : (simulationRunning ? 'RUN' : 'STOP');
+
+            const values = simulationRunning ? Object.assign({}, state.plcInputs, state.plcOutputs) : {};
+            el.querySelectorAll('.plc-pin').forEach(function(pin) {
+                const v = values[pin.dataset.pin];
+                const known = v !== undefined && v !== null;
+                pin.classList.toggle('on', known && plcTruthy(v));
+                pin.querySelector('b').textContent = !known ? '–' :
+                    (typeof v === 'number' ? String(Math.round(v * 10) / 10) : (v ? 'ON' : 'OFF'));
+            });
+            el.classList.toggle('active', !!state.on || ['OUT1', 'OUT2', 'OUT3', 'OUT4'].some(k => plcTruthy(values[k])));
+        }
+
         function updatePlcErrorUI(componentId) {
             const el = document.getElementById(componentId);
             if (!el) return;
@@ -3121,6 +3197,7 @@
                 errorEl.style.display = 'none';
                 errorEl.textContent = '';
             }
+            updatePlcIo(componentId);
         }
 
         // One scan cycle: re-evaluates the compiled script against the PLC's
@@ -3136,12 +3213,14 @@
             if (!state || !state.plcAst) return;
 
             const newOutputs = runPlcProgram(state.plcAst, state.plcInputs, state.plcOutputs);
+            const changed = Object.keys(newOutputs).some(key => newOutputs[key] !== state.plcOutputs[key]);
             ['OUT1', 'OUT2', 'OUT3', 'OUT4'].forEach(function(key) {
                 if (newOutputs[key] !== state.plcOutputs[key]) {
                     state.plcOutputs[key] = newOutputs[key];
                     fireEvent(componentId, key + 'changed', newOutputs[key]);
                 }
             });
+            if (changed) updatePlcIo(componentId);
         }
 
         function clearPlcScanHandle(componentId) {
@@ -3216,6 +3295,7 @@
             if (inst.componentId === 'plc' && /^setIN[1-4]$/.test(actionName)) {
                 if (!state.plcInputs) state.plcInputs = getDefaultPlcInputs();
                 state.plcInputs[actionName.slice(3)] = value;
+                updatePlcIo(componentInstanceId);
                 state.lastAction = actionName;
                 return;
             }
@@ -3321,6 +3401,11 @@
                 return;
             }
 
+            if (inst.componentId === 'plc') {
+                updatePlcIo(componentInstanceId);
+                return;
+            }
+
             const state = componentRuntimeState[componentInstanceId] || {};
             const isOn = !!state.on;
 
@@ -3345,7 +3430,6 @@
                 // instead of glow-with-no-text. Gateway is deliberately absent
                 // here: its only handled action ("publish") is a momentary
                 // event, not a persistent on/off state — see executeAction().
-                'plc':            isOn ? { en: 'ACTIVE', gr: 'ΕΝΕΡΓΟ' }       : { en: 'IDLE', gr: 'ΑΔΡΑΝΕΣ' },
                 'timer':          isOn ? { en: 'Running', gr: 'Σε λειτουργία' } : { en: 'Stopped', gr: 'Σταματημένος' },
                 // Trigger-type components with their own persistent on/off visual.
                 'switch':           isOn ? { en: 'ON', gr: 'ΑΝΟΙΧΤΟΣ' }        : { en: 'OFF', gr: 'ΚΛΕΙΣΤΟΣ' },
@@ -3447,6 +3531,7 @@
         // simulation run starts.
         function startEngineSimulation() {
             componentRuntimeState = {};
+            resetConnectionSignals();
             placedComponents.forEach(function(comp) {
                 const el = document.getElementById(comp.id);
                 if (!el) return;
@@ -3493,11 +3578,13 @@
 
             // Same reasoning again: stop every PLC's scan-cycle interval.
             clearAllPlcScanHandles();
+            resetConnectionSignals();
 
             placedComponents.forEach(function(comp) {
                 const el = document.getElementById(comp.id);
                 if (!el) return;
                 el.classList.remove('active', 'pressed');
+                if (comp.componentId === 'plc') updatePlcIo(comp.id);
                 const sliderWrap = el.querySelector('.sim-slider-wrap');
                 if (sliderWrap) sliderWrap.style.display = 'none';
 
@@ -3842,9 +3929,9 @@
                 components: [
                     { type: 'temp-sensor', x: 20, y: 10 },
                     { type: 'humidity-sensor', x: 20, y: 205 },
-                    { type: 'plc', x: 270, y: 110, script: '// Temp > 30 / Humidity > 70\nOUT1 = IN1 > 30 OR IN2 > 70' },
-                    { type: 'alarm', x: 500, y: 20 },
-                    { type: 'gateway', x: 500, y: 215 }
+                    { type: 'plc', x: 285, y: 75, script: '// Temp > 30 / Humidity > 70\nOUT1 = IN1 > 30 OR IN2 > 70' },
+                    { type: 'alarm', x: 550, y: 20 },
+                    { type: 'gateway', x: 550, y: 215 }
                 ],
                 connections: [
                     [0, 'temperatureChanged', 2, 'setIN1'],
@@ -3856,9 +3943,9 @@
             temperature: {
                 components: [
                     { type: 'temp-sensor', x: 20, y: 110 },
-                    { type: 'plc', x: 270, y: 110, script: '// ON > 28, OFF < 24\nIF IN1 > 28 THEN\n  OUT1 = ON\nEND IF\nIF IN1 < 24 THEN\n  OUT1 = OFF\nEND IF\n// Alarm > 40\nOUT2 = IN1 > 40' },
-                    { type: 'motor', x: 500, y: 20 },
-                    { type: 'alarm', x: 500, y: 215 }
+                    { type: 'plc', x: 285, y: 75, script: '// ON > 28, OFF < 24\nIF IN1 > 28 THEN\n  OUT1 = ON\nEND IF\nIF IN1 < 24 THEN\n  OUT1 = OFF\nEND IF\n// Alarm > 40\nOUT2 = IN1 > 40' },
+                    { type: 'motor', x: 550, y: 20 },
+                    { type: 'alarm', x: 550, y: 215 }
                 ],
                 connections: [
                     [0, 'temperatureChanged', 1, 'setIN1'],
@@ -3869,9 +3956,9 @@
             inventory: {
                 components: [
                     { type: 'motion-sensor', x: 20, y: 110 },
-                    { type: 'plc', x: 270, y: 110, script: 'OUT1 = IN1' },
-                    { type: 'gateway', x: 500, y: 20 },
-                    { type: 'alarm', x: 500, y: 215 }
+                    { type: 'plc', x: 285, y: 75, script: 'OUT1 = IN1' },
+                    { type: 'gateway', x: 550, y: 20 },
+                    { type: 'alarm', x: 550, y: 215 }
                 ],
                 connections: [
                     [0, 'motionDetected', 1, 'setIN1'],
@@ -4044,6 +4131,7 @@
             renderComponents();
             updateStats();
             restoreDraft();
+            if (linesObserver) linesObserver.observe(document.getElementById('canvas'));
             checkBackendStatus(); // Initial check
             setInterval(checkBackendStatus, 30000); // Check every 30 seconds
 			checkResetToken();
@@ -4637,6 +4725,7 @@
             // Neutral placeholder before Display has ever received a value
             // (no connection yet, or simulation not started) — same "—" used
             // by updateDisplayVisual() once the simulation is running.
+            if (compData.id === 'plc') return 'STOP';
             if (compData.id === 'display' || MOMENTARY_COMPONENT_IDS.includes(compData.id)) return '—';
             if (compData.unit === null && compData.type !== 'output') return 'OFF';
             switch (compData.type) {
@@ -4705,8 +4794,11 @@
             // below the textarea is hidden by default and only shown by
             // updatePlcErrorUI() when the current script fails to compile.
             const isPlc = component.componentId === 'plc';
+            const plcPin = (pin, cls, inner) => `<div class="plc-pin ${cls}" data-pin="${pin}">${inner}</div>`;
             const plcSettingsHtml = isPlc ?
-                `<button type="button" class="plc-settings-toggle" title="${currentLang === 'en' ? 'PLC script' : 'Script PLC'}">⚙️</button>
+                `<div class="plc-io">${[1, 2, 3, 4].map(n =>
+                    plcPin('IN' + n, 'in', `<i></i>IN${n} <b>–</b>`) + plcPin('OUT' + n, 'out', `<b>–</b> OUT${n}<i></i>`)).join('')}</div>
+                <button type="button" class="plc-settings-toggle" title="${currentLang === 'en' ? 'PLC script' : 'Script PLC'}">⚙️</button>
                 <div class="plc-settings-panel" style="display:none;">
                     <textarea class="plc-script-textarea" rows="7" spellcheck="false"></textarea>
                     <div class="plc-script-error" style="display:none;"></div>
@@ -4854,6 +4946,7 @@
 
             makeDraggable(div);
             canvas.appendChild(div);
+            if (linesObserver) linesObserver.observe(div);
         }
 
         function makeDraggable(element) {
@@ -4927,6 +5020,7 @@
                     comp.x = element.offsetLeft;
                     comp.y = element.offsetTop;
                 }
+                requestConnectionLines();
             }
 
             function dragMouseDown(e) {
@@ -5029,6 +5123,219 @@
             }
         }
 
+        // ==================== CONNECTION LINES ====================
+        // Μία γραμμή ανά ζευγάρι πηγής-στόχου (τα ON/OFF μοιράζονται την ίδια),
+        // και ξεχωριστή για κάθε ακροδέκτη IN/OUT του PLC.
+        const SVG_NS = 'http://www.w3.org/2000/svg';
+        const LINE_IDLE = '#0e7490', LINE_OFF = '#334155', LINE_ON = '#10b981', PULSE = '#a7f3d0';
+        let connectionSignals = {}; // κλειδί γραμμής -> true/false όσο τρέχει
+        let linesFrame = null;
+
+        function linePins(conn) {
+            const out = /^(OUT[1-4])changed$/.exec(conn.sourceEvent);
+            const inp = /^set(IN[1-4])$/.exec(conn.targetAction);
+            return { from: out ? out[1] : '', to: inp ? inp[1] : '' };
+        }
+
+        function lineKey(conn) {
+            const pins = linePins(conn);
+            return [conn.source, pins.from, conn.target, pins.to].join('|');
+        }
+
+        function requestConnectionLines() {
+            if (linesFrame) return;
+            linesFrame = requestAnimationFrame(function() {
+                linesFrame = null;
+                drawConnectionLines();
+            });
+        }
+
+        // Αλλάζει μέγεθος ο καμβάς ή μια κάρτα (slider, script, γλώσσα)
+        const linesObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(requestConnectionLines) : null;
+
+        function svgElement(name, attrs) {
+            const el = document.createElementNS(SVG_NS, name);
+            Object.keys(attrs).forEach(k => el.setAttribute(k, attrs[k]));
+            return el;
+        }
+
+        function getConnectionLayer() {
+            let layer = document.getElementById('connectionLayer');
+            if (!layer) {
+                layer = svgElement('svg', { id: 'connectionLayer', class: 'connection-layer' });
+                const canvas = document.getElementById('canvas');
+                canvas.insertBefore(layer, canvas.firstChild);
+            }
+            return layer;
+        }
+
+        function lineColor(key) {
+            if (!simulationRunning) return LINE_IDLE;
+            return connectionSignals[key] ? LINE_ON : LINE_OFF;
+        }
+
+        function drawConnectionLines() {
+            const canvas = document.getElementById('canvas');
+            const layer = getConnectionLayer();
+
+            const boxes = {};
+            let width = canvas.clientWidth, height = canvas.clientHeight;
+            placedComponents.forEach(function(comp) {
+                const el = document.getElementById(comp.id);
+                if (!el) return;
+                boxes[comp.id] = { el, x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight };
+                width = Math.max(width, el.offsetLeft + el.offsetWidth);
+                height = Math.max(height, el.offsetTop + el.offsetHeight);
+            });
+            layer.setAttribute('width', width);
+            layer.setAttribute('height', height);
+
+            const lines = {};
+            connections.forEach(function(conn) {
+                if (!boxes[conn.source] || !boxes[conn.target]) return;
+                const key = lineKey(conn);
+                (lines[key] || (lines[key] = { key, conns: [], pins: linePins(conn) })).conns.push(conn);
+            });
+
+            // Πλευρά κάθε άκρης: οι ακροδέκτες του PLC είναι σταθεροί (IN
+            // αριστερά, OUT δεξιά), οι υπόλοιπες κοιτούν προς το άλλο άκρο.
+            const ports = {};
+            function sideOf(a, b) {
+                if (a.x + a.w <= b.x) return 'right';
+                if (b.x + b.w <= a.x) return 'left';
+                return a.y + a.h / 2 <= b.y + b.h / 2 ? 'bottom' : 'top';
+            }
+            const list = Object.values(lines);
+            list.forEach(function(line) {
+                const a = boxes[line.conns[0].source], b = boxes[line.conns[0].target];
+                line.a = { box: a, pin: line.pins.from, side: line.pins.from ? 'right' : sideOf(a, b), other: b, id: line.conns[0].source };
+                line.b = { box: b, pin: line.pins.to, side: line.pins.to ? 'left' : sideOf(b, a), other: a, id: line.conns[0].target };
+                [line.a, line.b].forEach(function(end) {
+                    if (end.pin) return;
+                    const k = end.id + end.side;
+                    (ports[k] || (ports[k] = [])).push(end);
+                });
+            });
+            // Πολλές γραμμές στην ίδια πλευρά μοιράζονται το μήκος της
+            Object.values(ports).forEach(function(ends) {
+                const vertical = ends[0].side === 'left' || ends[0].side === 'right';
+                ends.sort((p, q) => vertical ? p.other.y - q.other.y : p.other.x - q.other.x);
+                ends.forEach((end, i) => { end.share = (i + 1) / (ends.length + 1); });
+            });
+
+            function point(end) {
+                const b = end.box;
+                if (end.pin) {
+                    const pin = b.el.querySelector('.plc-pin[data-pin="' + end.pin + '"]');
+                    return { x: end.side === 'right' ? b.x + b.w : b.x, y: b.y + b.el.clientTop + pin.offsetTop + pin.offsetHeight / 2 };
+                }
+                if (end.side === 'right') return { x: b.x + b.w, y: b.y + b.h * end.share };
+                if (end.side === 'left') return { x: b.x, y: b.y + b.h * end.share };
+                if (end.side === 'bottom') return { x: b.x + b.w * end.share, y: b.y + b.h };
+                return { x: b.x + b.w * end.share, y: b.y };
+            }
+            const NORMAL = { left: [-1, 0], right: [1, 0], top: [0, -1], bottom: [0, 1] };
+
+            const existing = {};
+            layer.querySelectorAll('g[data-key]').forEach(g => { existing[g.getAttribute('data-key')] = g; });
+
+            list.forEach(function(line) {
+                const p = point(line.a), q = point(line.b);
+                const n = NORMAL[line.a.side], m = NORMAL[line.b.side];
+                const reach = Math.min(120, Math.max(30, Math.hypot(q.x - p.x, q.y - p.y) * 0.45));
+                // Η καμπύλη σταματά στη βάση του βέλους
+                const e = { x: q.x + m[0] * 9, y: q.y + m[1] * 9 };
+                const d = `M${p.x} ${p.y} C${p.x + n[0] * reach} ${p.y + n[1] * reach} ${e.x + m[0] * reach} ${e.y + m[1] * reach} ${e.x} ${e.y}`;
+                const arrow = `M${q.x} ${q.y} L${e.x + m[1] * 5} ${e.y + m[0] * 5} L${e.x - m[1] * 5} ${e.y - m[0] * 5} Z`;
+
+                let g = existing[line.key];
+                delete existing[line.key];
+                if (!g) {
+                    g = svgElement('g', { 'data-key': line.key });
+                    g.appendChild(svgElement('path', { class: 'connection-hit', fill: 'none', stroke: 'transparent', 'stroke-width': 20 }));
+                    g.appendChild(svgElement('path', { class: 'connection-line', fill: 'none', 'stroke-width': 2.5, 'stroke-linecap': 'round' }));
+                    g.appendChild(svgElement('path', { class: 'connection-arrow' }));
+                    g.firstChild.appendChild(document.createElementNS(SVG_NS, 'title'));
+                    g.firstChild.addEventListener('click', function(ev) {
+                        ev.stopPropagation();
+                        editConnection(g.getAttribute('data-conn'));
+                    });
+                    layer.appendChild(g);
+                }
+                g.setAttribute('data-conn', line.conns[0].id);
+                g.children[0].setAttribute('d', d);
+                g.children[1].setAttribute('d', d);
+                g.children[2].setAttribute('d', arrow);
+                g.querySelector('title').textContent = line.conns
+                    .map(c => describeConnectionLogic(c, getComponentInstanceById(c.source))).join('\n');
+                paintLine(g);
+            });
+
+            Object.values(existing).forEach(g => g.remove());
+        }
+
+        function paintLine(g) {
+            const color = lineColor(g.getAttribute('data-key'));
+            g.children[1].setAttribute('stroke', color);
+            g.children[2].setAttribute('fill', color);
+        }
+
+        function findLine(key) {
+            const layer = document.getElementById('connectionLayer');
+            return layer ? Array.from(layer.querySelectorAll('g[data-key]')).find(g => g.getAttribute('data-key') === key) : null;
+        }
+
+        function setLineSignal(key, on) {
+            connectionSignals[key] = on;
+            const g = findLine(key);
+            if (g) paintLine(g);
+            return g;
+        }
+
+        function resetConnectionSignals() {
+            connectionSignals = {};
+            const layer = document.getElementById('connectionLayer');
+            if (!layer) return;
+            layer.querySelectorAll('.connection-pulse').forEach(p => p.remove());
+            layer.querySelectorAll('g[data-key]').forEach(paintLine);
+        }
+
+        // Το «OFF» ενός ζεύγους σβήνει τη γραμμή ακόμα κι αν μόνο το «ON»
+        // είναι συνδεδεμένο (π.χ. κουμπί που αφέθηκε).
+        function clearPairedSignals(sourceId, eventName) {
+            const pair = EVENT_PAIRS.find(p => p[1] === eventName);
+            if (!pair) return;
+            connections.forEach(function(conn) {
+                if (conn.source === sourceId && canonicalEventName(conn.sourceEvent) === pair[0]) setLineSignal(lineKey(conn), false);
+            });
+        }
+
+        // Πέρασε σήμα: η γραμμή παίρνει το χρώμα της τιμής και τρέχει παλμός
+        function signalConnection(conn, value) {
+            let on = true;
+            if (conn.condition) on = ACTION_POLARITY[conn.targetAction] !== 'OFF';
+            else if (typeof value === 'boolean') on = value;
+            else if (linePins(conn).from) on = plcTruthy(value);
+
+            const g = setLineSignal(lineKey(conn), on);
+            if (!g || g.querySelector('.connection-pulse')) return; // ένας παλμός τη φορά
+            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+            const dot = svgElement('circle', { class: 'connection-pulse', r: 5, fill: on ? PULSE : '#94a3b8' });
+            g.appendChild(dot);
+            const start = performance.now(), DURATION_MS = 450;
+            (function step(now) {
+                if (!dot.isConnected) return;
+                const t = Math.max(0, now - start) / DURATION_MS;
+                if (t >= 1) { dot.remove(); return; }
+                const path = g.children[1];
+                const at = path.getPointAtLength(path.getTotalLength() * t);
+                dot.setAttribute('cx', at.x);
+                dot.setAttribute('cy', at.y);
+                requestAnimationFrame(step);
+            })(start);
+        }
+
         // ==================== PNG EXPORT ====================
         async function exportToPNG() {
             if (placedComponents.length === 0) {
@@ -5045,7 +5352,8 @@
                     // Όλο το σχέδιο, και όσο δεν χωράει στην οθόνη
                     width: canvas.scrollWidth,
                     height: canvas.scrollHeight,
-                    ignoreElements: el => el.classList.contains('component-remove') || el.classList.contains('canvas-placeholder'),
+                    ignoreElements: el => el.classList.contains('component-remove') || el.classList.contains('canvas-placeholder') ||
+                        el.classList.contains('connection-pulse') || el.classList.contains('connection-hit'),
                     onclone: doc => {
                         const c = doc.getElementById('canvas');
                         c.style.overflow = 'visible';
@@ -6220,6 +6528,7 @@
         function updateStats() {
             document.getElementById('componentsCount').textContent = placedComponents.length;
             document.getElementById('connectionsCount').textContent = connections.length;
+            requestConnectionLines();
             // Every call site that mutates placedComponents/connections already
             // calls updateStats() right after, so hooking the connections-list
             // re-render in here (rather than duplicating the call at each of
