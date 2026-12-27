@@ -532,6 +532,9 @@
            Connect button can be anchored over the canvas */
         .workspace-panel {
             position: relative;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
         }
 
         .save-as-new {
@@ -711,6 +714,7 @@
             padding: 15px;
             cursor: move;
             min-width: 130px;
+            width: max-content;
             transition: all 0.3s;
             box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
             /* Same reasoning as .component-item: prevents Android's native
@@ -730,6 +734,41 @@
             touch-action: none;
         }
 
+        /* Zoom: τα εξαρτήματα και οι γραμμές ζουν μέσα στο .stage, που
+           μεγαλώνει και μικραίνει χωρίς να αλλάζουν οι θέσεις τους. */
+        .stage {
+            position: absolute;
+            top: 0;
+            left: 0;
+            transform-origin: 0 0;
+        }
+        .zoom-controls {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            margin-left: auto;
+        }
+        .zoom-controls button {
+            min-width: 34px;
+            height: 34px;
+            padding: 0 8px;
+            border: 1px solid rgba(6, 182, 212, 0.3);
+            border-radius: 8px;
+            background: rgba(6, 182, 212, 0.08);
+            color: #67e8f9;
+            font: 600 15px/1 inherit;
+            font-family: inherit;
+            cursor: pointer;
+        }
+        .zoom-controls button:hover {
+            background: rgba(6, 182, 212, 0.2);
+        }
+        #zoomLevel {
+            min-width: 54px;
+            font-size: 12px;
+            font-variant-numeric: tabular-nums;
+        }
+
         /* Γραμμές σύνδεσης: πίσω από τα εξαρτήματα. Τα χρώματα μπαίνουν ως
            attributes από το drawConnectionLines(), γιατί το Export PNG δεν
            βλέπει το CSS μέσα σε SVG. */
@@ -738,6 +777,7 @@
             top: 0;
             left: 0;
             pointer-events: none;
+            overflow: visible;
         }
         .connection-hit {
             pointer-events: stroke;
@@ -1655,8 +1695,12 @@
 
             /* Component Library / Statistics become slide-in drawers instead
                of disappearing entirely, so they stay reachable on tablet/mobile. */
+            /* Χαμηλά, για να μην κάθονται πάνω στα εξαρτήματα */
             .panel-toggle-btn {
                 display: flex;
+                top: auto;
+                bottom: 16px;
+                transform: none;
             }
 
             .panel-close-btn {
@@ -1748,8 +1792,15 @@
             .workspace-panel {
                 padding: 12px;
             }
+            .workspace-panel .panel-header .panel-icon {
+                display: none;
+            }
+            .workspace-panel .panel-title {
+                font-size: 15px;
+            }
             .canvas-container {
-                height: 60vh;
+                flex: none;
+                height: 50vh;
             }
             .connect-btn-container .btn {
                 width: auto;
@@ -1866,6 +1917,12 @@
                 <div class="panel-header">
                     <span class="panel-icon">💡</span>
                     <h2 class="panel-title" id="workspaceTitle">Workspace</h2>
+                    <div class="zoom-controls">
+                        <button type="button" id="zoomOutBtn" onclick="zoomBy(1 / 1.2)">−</button>
+                        <button type="button" id="zoomLevel" onclick="setZoom(1)">100%</button>
+                        <button type="button" id="zoomInBtn" onclick="zoomBy(1.2)">+</button>
+                        <button type="button" id="zoomFitBtn" onclick="fitView(true)">⛶</button>
+                    </div>
                 </div>
                 <div class="canvas-container" id="canvas" ondrop="drop(event)" ondragover="allowDrop(event)" onclick="handleCanvasClick(event)">
                     <div class="canvas-placeholder" id="canvasPlaceholder">
@@ -4130,6 +4187,7 @@
             checkAuth();
             renderComponents();
             updateStats();
+            initZoomGestures();
             restoreDraft();
             if (linesObserver) linesObserver.observe(document.getElementById('canvas'));
             checkBackendStatus(); // Initial check
@@ -4345,6 +4403,12 @@
             document.getElementById('saveAsNewText').textContent = tr('Save as a new project', 'Αποθήκευση ως νέο έργο');
             document.getElementById('projectName').placeholder = tr('My IoT Project', 'Το έργο μου');
             document.getElementById('projectDesc').placeholder = tr('Describe your IoT setup...', 'Λίγα λόγια για το έργο...');
+            [['zoomOutBtn', 'Zoom out', 'Σμίκρυνση'], ['zoomInBtn', 'Zoom in', 'Μεγέθυνση'],
+             ['zoomLevel', 'Reset to 100%', 'Επαναφορά στο 100%'], ['zoomFitBtn', 'Fit everything', 'Να χωρέσουν όλα']].forEach(([id, en, gr]) => {
+                const btn = document.getElementById(id);
+                btn.title = tr(en, gr);
+                btn.setAttribute('aria-label', tr(en, gr));
+            });
             document.getElementById('headerTitle').textContent = t.headerTitle;
             document.getElementById('langText').textContent = t.langText;
             document.getElementById('homeText').textContent = currentLang === 'gr' ? 'Αρχική' : 'Home';
@@ -4505,11 +4569,9 @@
 
             if (!compData) return;
 
-            const rect = canvas.getBoundingClientRect();
-            const x = ev.clientX - rect.left + canvas.scrollLeft - 65;
-            const y = ev.clientY - rect.top + canvas.scrollTop - 65;
-
-            addComponent(compData, x, y);
+            const p = toStagePoint(ev.clientX, ev.clientY);
+            autoFit = false;
+            addComponent(compData, Math.max(0, p.x - 65), Math.max(0, p.y - 65));
 
             // Hide placeholder
             document.getElementById('canvasPlaceholder').style.display = 'none';
@@ -4653,11 +4715,9 @@
                 const t = (e.changedTouches && e.changedTouches[0]) || lastTouch;
                 if (!isOverCanvas(t.clientX, t.clientY)) return;
 
-                const rect = canvas.getBoundingClientRect();
-                const x = t.clientX - rect.left + canvas.scrollLeft - 65;
-                const y = t.clientY - rect.top + canvas.scrollTop - 65;
-
-                addComponent(compData, x, y);
+                const p = toStagePoint(t.clientX, t.clientY);
+                autoFit = false;
+                addComponent(compData, Math.max(0, p.x - 65), Math.max(0, p.y - 65));
                 document.getElementById('canvasPlaceholder').style.display = 'none';
             }
 
@@ -4945,12 +5005,12 @@
             }
 
             makeDraggable(div);
-            canvas.appendChild(div);
+            getStage().appendChild(div);
             if (linesObserver) linesObserver.observe(div);
         }
 
         function makeDraggable(element) {
-            let pos1 = 0, pos2 = 0, pos3 = 0, pos4 = 0;
+            let baseLeft = 0, baseTop = 0;
 
             // Μέχρι 6px είναι κλικ και όχι σύρσιμο, αλλιώς ένα πάτημα στην
             // αφή δεν θα έφτανε ποτέ στην επιλογή ή στον διακόπτη.
@@ -4976,8 +5036,8 @@
             element.addEventListener('touchstart', dragTouchStart, { passive: false });
 
             function beginDrag(clientX, clientY) {
-                pos3 = clientX;
-                pos4 = clientY;
+                baseLeft = element.offsetLeft;
+                baseTop = element.offsetTop;
                 startX = clientX;
                 startY = clientY;
                 moved = false;
@@ -5002,14 +5062,12 @@
                 if (!dragAllowed()) return;
                 if (!moved && Math.hypot(clientX - startX, clientY - startY) < DRAG_THRESHOLD_PX) return;
                 moved = true;
+                autoFit = false;
 
-                pos1 = pos3 - clientX;
-                pos2 = pos4 - clientY;
-                pos3 = clientX;
-                pos4 = clientY;
-
-                const newTop = element.offsetTop - pos2;
-                const newLeft = element.offsetLeft - pos1;
+                // Από την αρχική θέση και όχι βήμα-βήμα, ώστε να μη μαζεύονται
+                // στρογγυλοποιήσεις όταν το zoom δεν είναι 100%.
+                const newTop = baseTop + (clientY - startY) / zoom;
+                const newLeft = baseLeft + (clientX - startX) / zoom;
 
                 element.style.top = Math.max(0, newTop) + 'px';
                 element.style.left = Math.max(0, newLeft) + 'px';
@@ -5068,7 +5126,7 @@
             function touchDrag(e) {
                 e.preventDefault();
                 const touch = e.touches[0];
-                if (!touch) return;
+                if (!touch || e.touches.length > 1) return; // δύο δάχτυλα: zoom
                 moveTo(touch.clientX, touch.clientY);
             }
 
@@ -5123,6 +5181,117 @@
             }
         }
 
+        // ==================== ZOOM ====================
+        const ZOOM_MIN = 0.3, ZOOM_MAX = 2;
+        let zoom = 1;
+        // Μετά από φόρτωση σεναρίου ή έργου η προβολή προσαρμόζεται μόνη της,
+        // μέχρι ο χρήστης να αλλάξει zoom ή να μετακινήσει κάτι.
+        let autoFit = false;
+
+        function getStage() {
+            let stage = document.getElementById('stage');
+            if (!stage) {
+                stage = document.createElement('div');
+                stage.id = 'stage';
+                stage.className = 'stage';
+                stage.style.transform = `scale(${zoom})`;
+                document.getElementById('canvas').appendChild(stage);
+            }
+            return stage;
+        }
+
+        // Θέση στην οθόνη -> θέση στο σχέδιο
+        function toStagePoint(clientX, clientY) {
+            const canvas = document.getElementById('canvas');
+            const rect = canvas.getBoundingClientRect();
+            return {
+                x: (clientX - rect.left - canvas.clientLeft + canvas.scrollLeft) / zoom,
+                y: (clientY - rect.top - canvas.clientTop + canvas.scrollTop) / zoom
+            };
+        }
+
+        // Κρατά στη θέση του το σημείο (clientX, clientY), αλλιώς το κέντρο
+        function applyZoom(value, clientX, clientY) {
+            const canvas = document.getElementById('canvas');
+            const rect = canvas.getBoundingClientRect();
+            if (clientX === undefined) {
+                clientX = rect.left + rect.width / 2;
+                clientY = rect.top + rect.height / 2;
+            }
+            const p = toStagePoint(clientX, clientY);
+            zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, value));
+            getStage().style.transform = `scale(${zoom})`;
+            document.getElementById('zoomLevel').textContent = Math.round(zoom * 100) + '%';
+            drawConnectionLines(); // πρώτα το νέο μέγεθος, μετά η κύλιση
+            canvas.scrollLeft = p.x * zoom - (clientX - rect.left - canvas.clientLeft);
+            canvas.scrollTop = p.y * zoom - (clientY - rect.top - canvas.clientTop);
+        }
+
+        function setZoom(value, clientX, clientY) {
+            autoFit = false;
+            applyZoom(value, clientX, clientY);
+        }
+
+        function zoomBy(factor) {
+            setZoom(zoom * factor);
+        }
+
+        function contentSize() {
+            let width = 0, height = 0;
+            placedComponents.forEach(function(comp) {
+                const el = document.getElementById(comp.id);
+                if (!el) return;
+                width = Math.max(width, el.offsetLeft + el.offsetWidth);
+                height = Math.max(height, el.offsetTop + el.offsetHeight);
+            });
+            return { width, height };
+        }
+
+        // Σμικρύνει όσο χρειάζεται για να φαίνονται όλα, ποτέ πάνω από 100%
+        function fitView(byUser) {
+            if (byUser) autoFit = true;
+            const canvas = document.getElementById('canvas');
+            const size = contentSize();
+            let value = 1;
+            if (size.width) {
+                value = Math.min(1,
+                    (canvas.offsetWidth - 2 * canvas.clientLeft) / (size.width + 16),
+                    (canvas.offsetHeight - 2 * canvas.clientTop) / (size.height + 16));
+            }
+            if (byUser || Math.abs(value - zoom) > 0.005) applyZoom(value);
+            canvas.scrollLeft = 0;
+            canvas.scrollTop = 0;
+        }
+
+        function initZoomGestures() {
+            const canvas = document.getElementById('canvas');
+
+            // Ctrl + ροδέλα (και τσίμπημα σε touchpad)
+            canvas.addEventListener('wheel', function(e) {
+                if (!e.ctrlKey && !e.metaKey) return;
+                e.preventDefault();
+                setZoom(zoom * Math.exp(-Math.max(-100, Math.min(100, e.deltaY)) * 0.002), e.clientX, e.clientY);
+            }, { passive: false });
+
+            // Τσίμπημα με δύο δάχτυλα
+            let pinch = null;
+            const spread = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+            canvas.addEventListener('touchstart', function(e) {
+                if (e.touches.length !== 2) return;
+                e.preventDefault();
+                pinch = { distance: spread(e.touches), zoom: zoom };
+            }, { passive: false, capture: true });
+            canvas.addEventListener('touchmove', function(e) {
+                if (!pinch || e.touches.length !== 2) return;
+                e.preventDefault();
+                const t = e.touches;
+                setZoom(pinch.zoom * spread(t) / pinch.distance, (t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2);
+            }, { passive: false });
+            ['touchend', 'touchcancel'].forEach(ev => canvas.addEventListener(ev, function(e) {
+                if (e.touches.length < 2) pinch = null;
+            }));
+        }
+
         // ==================== CONNECTION LINES ====================
         // Μία γραμμή ανά ζευγάρι πηγής-στόχου (τα ON/OFF μοιράζονται την ίδια),
         // και ξεχωριστή για κάθε ακροδέκτη IN/OUT του PLC.
@@ -5151,7 +5320,10 @@
         }
 
         // Αλλάζει μέγεθος ο καμβάς ή μια κάρτα (slider, script, γλώσσα)
-        const linesObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(requestConnectionLines) : null;
+        const linesObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(function() {
+            if (autoFit) fitView();
+            requestConnectionLines();
+        }) : null;
 
         function svgElement(name, attrs) {
             const el = document.createElementNS(SVG_NS, name);
@@ -5163,8 +5335,8 @@
             let layer = document.getElementById('connectionLayer');
             if (!layer) {
                 layer = svgElement('svg', { id: 'connectionLayer', class: 'connection-layer' });
-                const canvas = document.getElementById('canvas');
-                canvas.insertBefore(layer, canvas.firstChild);
+                const stage = getStage();
+                stage.insertBefore(layer, stage.firstChild);
             }
             return layer;
         }
@@ -5179,7 +5351,7 @@
             const layer = getConnectionLayer();
 
             const boxes = {};
-            let width = canvas.clientWidth, height = canvas.clientHeight;
+            let width = Math.floor(canvas.clientWidth / zoom), height = Math.floor(canvas.clientHeight / zoom);
             placedComponents.forEach(function(comp) {
                 const el = document.getElementById(comp.id);
                 if (!el) return;
@@ -5264,6 +5436,7 @@
                 }
                 g.setAttribute('data-conn', line.conns[0].id);
                 g.children[0].setAttribute('d', d);
+                g.children[0].setAttribute('stroke-width', 20 / zoom);
                 g.children[1].setAttribute('d', d);
                 g.children[2].setAttribute('d', arrow);
                 g.querySelector('title').textContent = line.conns
@@ -5344,21 +5517,25 @@
             }
 
             const canvas = document.getElementById('canvas');
+            const size = contentSize();
+            const width = Math.max(canvas.clientWidth, size.width + 20);
+            const height = Math.max(canvas.clientHeight, size.height + 20);
 
             try {
                 const image = await html2canvas(canvas, {
                     backgroundColor: '#0f1923',
                     scale: 2,
-                    // Όλο το σχέδιο, και όσο δεν χωράει στην οθόνη
-                    width: canvas.scrollWidth,
-                    height: canvas.scrollHeight,
+                    // Όλο το σχέδιο στο 100%, ό,τι zoom κι αν έχει η οθόνη
+                    width,
+                    height,
                     ignoreElements: el => el.classList.contains('component-remove') || el.classList.contains('canvas-placeholder') ||
                         el.classList.contains('connection-pulse') || el.classList.contains('connection-hit'),
                     onclone: doc => {
                         const c = doc.getElementById('canvas');
                         c.style.overflow = 'visible';
-                        c.style.width = canvas.scrollWidth + 'px';
-                        c.style.height = canvas.scrollHeight + 'px';
+                        c.style.width = width + 'px';
+                        c.style.height = height + 'px';
+                        doc.getElementById('stage').style.transform = 'none';
                     }
                 });
 
@@ -5422,6 +5599,7 @@
             if (simulationRunning) {
                 toggleSimulation();
             }
+            applyZoom(1);
             updateStatusMessage();
             return true;
         }
@@ -6560,6 +6738,8 @@
             updateStats();
             updateStatusMessage();
             closeAllPanels();
+            autoFit = true;
+            fitView();
         }
 
         // ==================== AUTHENTICATION ====================
@@ -7049,6 +7229,8 @@
 
             updateStats();
             updateConnectButtonState();
+            autoFit = true;
+            fitView();
         }
 
         async function loadProjectData(projectId) {
