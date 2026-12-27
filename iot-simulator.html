@@ -578,8 +578,16 @@
 
         /* Ανοίγουν πάνω από άλλα παράθυρα */
         #confirmModal,
+        #replaceModal,
         #noticeModal {
             z-index: 1100;
+        }
+        .replace-actions {
+            display: grid;
+            gap: 10px;
+        }
+        .replace-actions .btn {
+            justify-content: center;
         }
 
         #usersModal .modal-content {
@@ -656,15 +664,6 @@
             .user-row {
                 grid-template-columns: 1fr;
             }
-        }
-
-        .save-as-new {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            margin-bottom: 16px;
-            font-size: 14px;
-            cursor: pointer;
         }
 
         .connect-btn-container {
@@ -2414,10 +2413,6 @@
                 <label id="projectDescLabel">Description (optional)</label>
                 <textarea id="projectDesc" placeholder="Describe your IoT setup..."></textarea>
             </div>
-            <label class="save-as-new" id="saveAsNewRow" style="display: none;">
-                <input type="checkbox" id="saveAsNew">
-                <span id="saveAsNewText">Save as a new project</span>
-            </label>
 
             <div class="modal-actions">
                 <button class="btn btn-dark" onclick="closeSaveModal()">
@@ -2909,6 +2904,9 @@
                 let action = conn.targetAction;
                 signalConnection(conn, value);
 
+                // Cyclic timer στο μισό που είναι OFF: σβήνει ό,τι ανάβει στο ON
+                if (eventName === 'tick' && value === false && PLC_OFF_ACTION[action]) action = PLC_OFF_ACTION[action];
+
                 // Έξοδος PLC: η σύνδεση ακολουθεί την τιμή, όπως ένα πηνίο.
                 // Όταν το OUT γίνεται OFF εκτελείται η αντίθετη ενέργεια
                 // (turnOn -> turnOff), ενώ μια ενέργεια που ήδη σβήνει
@@ -3128,6 +3126,7 @@
                 state.timerPhase = 'idle';
                 state.on = false;
                 updateComponentVisual(componentId);
+                timerOutputOff(componentId, 'off-delay');
                 fireEvent(componentId, 'elapsed', state.on);
             }, durationMs);
             timerHandles[componentId] = { id: handle, type: 'timeout' };
@@ -3148,6 +3147,24 @@
         // executeAction() instead of falling through to its generic on/off
         // switch, since Timer's behavior per mode is genuinely stateful
         // (countdowns/intervals), not an instant flip.
+        // Η έξοδος του timer έσβησε χωρίς δικό της event (διακοπή, ή λήξη
+        // OFF-Delay): ό,τι είχε ανάψει σβήνει μαζί της, όπως στο Q ενός TON.
+        function timerOutputOff(componentId, mode) {
+            const outgoing = connections.filter(c => c.source === componentId);
+            const eventOn = mode === 'on-delay' ? 'elapsed' : 'tick';
+            outgoing.filter(c => c.sourceEvent === eventOn).forEach(function(conn) {
+                // Στο OFF-Delay το «Λήξη χρόνου» ίσως χειρίζεται ήδη τον στόχο
+                if (mode === 'off-delay' && outgoing.some(c => c.target === conn.target && c.sourceEvent === 'elapsed')) return;
+
+                const target = componentRuntimeState[conn.target] || {};
+                let action = PLC_OFF_ACTION[conn.targetAction];
+                if (/^set(Value|IN[1-4]|Brightness|Speed|Position)$/.test(conn.targetAction)) action = conn.targetAction;
+                if (mode === 'cyclic' && conn.targetAction === 'toggle' && target.on) action = 'toggle';
+                signalConnection(conn, false);
+                if (action) executeAction(conn.target, action, false);
+            });
+        }
+
         function handleTimerAction(componentId, action) {
             const comp = getComponentInstanceById(componentId);
             if (!comp) return;
@@ -3190,8 +3207,10 @@
                 // with no event fired.
                 clearTimerHandle(componentId);
                 state.timerPhase = 'idle';
+                const wasOn = state.on;
                 state.on = false;
                 updateComponentVisual(componentId);
+                if (wasOn) timerOutputOff(componentId, config.mode);
                 return;
             }
 
@@ -3204,8 +3223,10 @@
 
                 if (config.mode === 'on-delay') {
                     state.timerPhase = 'onDelayCountdown';
+                    const wasOn = state.on;
                     state.on = false; // stays off for the whole countdown
                     updateComponentVisual(componentId);
+                    if (wasOn) timerOutputOff(componentId, config.mode);
                     startOnDelayCountdown(componentId, durationMs);
                 } else if (config.mode === 'off-delay') {
                     state.timerPhase = 'running';
@@ -4694,11 +4715,11 @@
                 en: '<strong>Modes:</strong><br>' +
                     '• <strong>ON-Delay:</strong> after \'start\', waits the full duration before turning ON.<br>' +
                     '• <strong>OFF-Delay:</strong> turns ON immediately on \'start\', then waits the duration after \'stop\' before turning OFF.<br>' +
-                    '• <strong>Cyclic:</strong> turns ON immediately on \'start\', then keeps toggling ON/OFF every duration until stopped.',
+                    '• <strong>Cyclic:</strong> turns ON immediately on \'start\', then keeps toggling ON/OFF every duration until stopped.<br>When the timer turns OFF, whatever it turned on turns off too.',
                 gr: '<strong>Modes:</strong><br>' +
                     '• <strong>ON-Delay:</strong> μετά το \'start\', περιμένει όλη τη διάρκεια πριν ανάψει.<br>' +
                     '• <strong>OFF-Delay:</strong> ανάβει αμέσως στο \'start\', μετά περιμένει τη διάρκεια μετά το \'stop\' πριν σβήσει.<br>' +
-                    '• <strong>Cyclic:</strong> ανάβει αμέσως στο \'start\', μετά εναλλάσσεται ON/OFF κάθε διάρκεια μέχρι να σταματήσει.'
+                    '• <strong>Cyclic:</strong> ανάβει αμέσως στο \'start\', μετά εναλλάσσεται ON/OFF κάθε διάρκεια μέχρι να σταματήσει.<br>Όταν ο timer σβήνει, σβήνει και ό,τι είχε ανάψει.'
             },
             plc: {
                 en: '<strong>IN1-IN4</strong> are 4 virtual inputs written by other components (via setIN1-setIN4); <strong>OUT1-OUT4</strong> are 4 virtual outputs your script controls, which fire OUT1changed-OUT4changed to drive other components. Write the script in the ⚙️ panel once placed. It also has timers (TON, TOF, TP), counters (CTU, CTD), memories M1-M8, edges and arithmetic: see Syntax in the same panel. Example:' +
@@ -5149,30 +5170,34 @@
                     body: JSON.stringify({ token })
                 });
                 if (response.ok) {
-                    showNotice(tr('Your email is confirmed. You can now save projects.', 'Το email επιβεβαιώθηκε. Μπορείτε πλέον να αποθηκεύετε έργα.'));
+                    showNotice(tr('Your email is confirmed. You can now login.', 'Το email επιβεβαιώθηκε. Μπορείτε πλέον να συνδεθείτε.'));
                     if (authToken) refreshCurrentUser();
                 } else {
-                    showNotice(tr('This link is not valid or has expired. Login, press Save and ask for a new email.', 'Ο σύνδεσμος δεν ισχύει ή έληξε. Συνδεθείτε, πατήστε Αποθήκευση και ζητήστε νέο email.'));
+                    showNotice(tr('This link is not valid or has expired. Try to login and ask for a new email.', 'Ο σύνδεσμος δεν ισχύει ή έληξε. Δοκιμάστε να συνδεθείτε και ζητήστε νέο email.'));
                 }
             } catch (e) {
                 showNotice(tr('No connection to the server. Open the link from the email again.', 'Δεν υπάρχει σύνδεση με τον server. Ανοίξτε ξανά τον σύνδεσμο από το email.'));
             }
         }
 
-        function verifyAlertHtml() {
-            return escapeHtml(tr(`Confirm your email before saving. We sent a link to ${currentUser.email}. Check the spam folder too.`,
-                `Επιβεβαιώστε το email σας πριν την αποθήκευση. Στείλαμε σύνδεσμο στο ${currentUser.email}. Δείτε και στα ανεπιθύμητα.`)) +
-                `<button type="button" class="alert-action" onclick="resendVerification()">${tr('Send the email again', 'Στείλε ξανά το email')}</button>`;
+        function verifyAlertHtml(email, boxId) {
+            return escapeHtml(tr(`Confirm your email first. We sent a link to ${email}. Check the spam folder too.`,
+                `Επιβεβαιώστε πρώτα το email σας. Στείλαμε σύνδεσμο στο ${email}. Δείτε και στα ανεπιθύμητα.`)) +
+                `<button type="button" class="alert-action" data-email="${escapeHtml(email)}" onclick="resendVerification(this.dataset.email, '${boxId}')">${tr('Send the email again', 'Στείλε ξανά το email')}</button>`;
         }
 
-        async function resendVerification() {
+        async function resendVerification(email, boxId) {
+            const show = (text, type) => { document.getElementById(boxId).innerHTML = `<div class="alert alert-${type}">${text}</div>`; };
             try {
-                const result = await api('/resend-verification', 'POST');
-                if (!result) return;
-                if (result.ok) showSaveAlert(tr('Email sent. Open the link and come back.', 'Το email στάλθηκε. Ανοίξτε τον σύνδεσμο και γυρίστε εδώ.'), 'success');
-                else showSaveAlert(apiErrorText(result.data, connectionErrorText()), 'error');
+                const response = await fetch(`${API_URL}/resend-verification`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email })
+                });
+                if (response.ok) show(tr('Email sent. Open the link and come back.', 'Το email στάλθηκε. Ανοίξτε τον σύνδεσμο και γυρίστε εδώ.'), 'success');
+                else show(apiErrorText(await response.json().catch(() => ({})), connectionErrorText()), 'error');
             } catch (e) {
-                showSaveAlert(connectionErrorText(), 'error');
+                show(connectionErrorText(), 'error');
             }
         }
 
@@ -5473,7 +5498,9 @@
             const t = translations[currentLang];
             
             document.documentElement.lang = currentLang === 'gr' ? 'el' : 'en';
-            document.getElementById('saveAsNewText').textContent = tr('Save as a new project', 'Αποθήκευση ως νέο έργο');
+            document.getElementById('replaceBtn').textContent = tr('Replace it', 'Αντικατάσταση');
+            document.getElementById('saveNewBtn').textContent = tr('Save as a new project', 'Αποθήκευση ως νέο');
+            document.getElementById('replaceCancelBtn').textContent = tr('Cancel', 'Άκυρο');
             document.getElementById('projectName').placeholder = tr('My IoT Project', 'Το έργο μου');
             document.getElementById('projectDesc').placeholder = tr('Describe your IoT setup...', 'Λίγα λόγια για το έργο...');
             [['zoomOutBtn', 'Zoom out', 'Σμίκρυνση'], ['zoomInBtn', 'Zoom in', 'Μεγέθυνση'],
@@ -8060,6 +8087,8 @@ END IF`);
                     if (currentUser.is_admin) refreshUsersBadge().catch(() => {});
                     
                     showAlert(currentLang === 'en' ? 'Login successful!' : 'Επιτυχής σύνδεση!', 'success');
+                } else if (response.status === 403 && data.detail === 'Confirm your email first') {
+                    showAuthAlert(verifyAlertHtml(email, 'authAlert'), 'warning');
                 } else {
                     showAuthAlert(apiErrorText(data, tr('Login failed', 'Η σύνδεση απέτυχε')), 'error');
                 }
@@ -8254,8 +8283,6 @@ END IF`);
             const info = (currentProjectId && currentProjectInfo) || { name: '', description: '' };
             document.getElementById('projectName').value = info.name;
             document.getElementById('projectDesc').value = info.description;
-            document.getElementById('saveAsNew').checked = false;
-            document.getElementById('saveAsNewRow').style.display = currentProjectId ? 'flex' : 'none';
         }
 
         function closeSaveModal() {
@@ -8319,8 +8346,33 @@ END IF`);
             }
         }
 
+        let replaceResolve = null;
+
+        // 'replace', 'new' ή null (άκυρο)
+        function askReplace(message) {
+            document.getElementById('replaceText').textContent = message;
+            document.getElementById('replaceModal').classList.add('active');
+            return new Promise(resolve => { replaceResolve = resolve; });
+        }
+
+        function resolveReplace(choice) {
+            closeModal('replaceModal');
+            if (replaceResolve) replaceResolve(choice);
+            replaceResolve = null;
+        }
+
+        // «Α» -> «Α (2)», ώστε δύο έργα να μην έχουν ποτέ το ίδιο όνομα
+        function freeProjectName(name, projects) {
+            const used = projects.map(p => p.name.trim().toLowerCase());
+            if (!used.includes(name.toLowerCase())) return name;
+            const base = name.replace(/ \(\d+\)$/, '');
+            let n = 2;
+            while (used.includes(`${base} (${n})`.toLowerCase())) n++;
+            return `${base} (${n})`;
+        }
+
         async function saveProject() {
-            const name = document.getElementById('projectName').value.trim();
+            let name = document.getElementById('projectName').value.trim();
             const description = document.getElementById('projectDesc').value.trim();
             
             if (!name) {
@@ -8329,26 +8381,46 @@ END IF`);
             }
             
             const projectData = serializeWorkspace();
-            const updating = currentProjectId && !document.getElementById('saveAsNew').checked;
 
             try {
+                const list = await api('/projects');
+                if (!list) return;
+                if (!list.ok) {
+                    showSaveAlert(apiErrorText(list.data, tr('Failed to save project', 'Η αποθήκευση απέτυχε')), 'error');
+                    return;
+                }
+                const projects = list.data;
+
+                // Ποτέ αντικατάσταση χωρίς ερώτηση. Πρώτα όποιο έχει το ίδιο
+                // όνομα, αλλιώς αυτό που είναι ανοιχτό.
+                const sameName = projects.find(p => p.name.trim().toLowerCase() === name.toLowerCase());
+                const existing = sameName || projects.find(p => p.id === currentProjectId);
+                let targetId = null;
+                if (existing) {
+                    const choice = await askReplace(sameName
+                        ? tr(`A project named "${existing.name}" already exists. Replace it?`, `Υπάρχει ήδη έργο «${existing.name}». Να αντικατασταθεί;`)
+                        : tr(`You opened the project "${existing.name}". Replace it with "${name}"?`, `Έχεις ανοιχτό το έργο «${existing.name}». Να αντικατασταθεί με το «${name}»;`));
+                    if (!choice) return;
+                    if (choice === 'replace') targetId = existing.id;
+                    else name = freeProjectName(name, projects);
+                }
+                const updating = targetId !== null;
+
                 // Κανόνες απλού χρήστη, ίδιοι με του server
                 if (!updating && !currentUser.is_admin) {
                     await refreshCurrentUser();
                     if (!currentUser) return;
                     if (currentUser.email_verified === false) {
-                        showSaveAlert(verifyAlertHtml(), 'warning');
+                        showSaveAlert(verifyAlertHtml(currentUser.email, 'saveAlert'), 'warning');
                         return;
                     }
-                    const projects = await api('/projects');
-                    if (!projects) return;
-                    if (projects.ok && projects.data.length >= projectLimit()) {
+                    if (projects.length >= projectLimit()) {
                         showSaveAlert(limitAlertHtml(), 'warning');
                         return;
                     }
                 }
-                
-                const response = await fetch(`${API_URL}/projects${updating ? '/' + currentProjectId : ''}`, {
+
+                const response = await fetch(`${API_URL}/projects${updating ? '/' + targetId : ''}`, {
                     method: updating ? 'PUT' : 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -8361,21 +8433,16 @@ END IF`);
                     })
                 });
                 if (handleExpiredSession(response)) return;
-                if (updating && response.status === 404) {
-                    // Το έργο σβήστηκε στο μεταξύ: αποθήκευσέ το ως νέο
-                    currentProjectId = null;
-                    return saveProject();
-                }
                 
                 const data = await response.json();
                 
                 if (response.ok) {
                     currentProjectId = data.id;
                     currentProjectInfo = { name, description };
-                    showSaveAlert(currentLang === 'en' ? 'Project saved successfully!' : 'Το έργο αποθηκεύτηκε!', 'success');
+                    showSaveAlert(escapeHtml(updating ? tr(`Project "${name}" was replaced.`, `Το έργο «${name}» αντικαταστάθηκε.`) : tr(`Saved as a new project: "${name}".`, `Αποθηκεύτηκε ως νέο έργο: «${name}».`)), 'success');
                     setTimeout(() => {
                         closeSaveModal();
-                    }, 1500);
+                    }, 2000);
                 } else {
                     showSaveAlert(apiErrorText(data, tr('Failed to save project', 'Η αποθήκευση απέτυχε')), 'error');
                 }
@@ -8799,6 +8866,18 @@ END IF`);
             </div>
             <div id="usersAlert"></div>
             <div id="usersList"></div>
+        </div>
+    </div>
+
+    <!-- Αποθήκευση πάνω σε έργο που υπάρχει -->
+    <div class="modal" id="replaceModal">
+        <div class="modal-content" style="max-width: 420px;">
+            <p id="replaceText" style="margin-bottom: 22px; color: #e2e8f0; font-size: 15px; line-height: 1.6; overflow-wrap: anywhere;"></p>
+            <div class="replace-actions">
+                <button class="btn btn-pink" onclick="resolveReplace('replace')"><span id="replaceBtn"></span></button>
+                <button class="btn btn-cyan" onclick="resolveReplace('new')"><span id="saveNewBtn"></span></button>
+                <button class="btn btn-dark" onclick="resolveReplace(null)"><span id="replaceCancelBtn"></span></button>
+            </div>
         </div>
     </div>
 
