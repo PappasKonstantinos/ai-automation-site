@@ -1103,6 +1103,10 @@
         }
 
         /* Ανοιχτός editor: πάνω από τις διπλανές κάρτες, χωρίς μεγέθυνση */
+        /* Φώτα με δικό τους χρώμα: σβηστά όσο δεν ανάβουν */
+        .canvas-container.running .placed-component.signal:not(.active) .placed-icon {
+            opacity: 0.18;
+        }
         .placed-component.editing {
             z-index: 5;
             transform: none;
@@ -1492,7 +1496,42 @@
         .scenarios {
             display: flex;
             flex-direction: column;
-            gap: 12px;
+            gap: 4px;
+        }
+
+        .scenario-group > summary {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 2px;
+            border-bottom: 1px solid rgba(6, 182, 212, 0.2);
+            color: #cbd5e1;
+            font-size: 13px;
+            font-weight: 600;
+            list-style: none;
+            cursor: pointer;
+        }
+        .scenario-group > summary::-webkit-details-marker {
+            display: none;
+        }
+        .scenario-group > summary::before {
+            content: '▸';
+            color: #06b6d4;
+        }
+        .scenario-group[open] > summary::before {
+            content: '▾';
+        }
+        .scenario-group > summary:hover {
+            color: #67e8f9;
+        }
+        .scenario-count {
+            margin-left: auto;
+            font-weight: 400;
+            color: #94a3b8;
+        }
+        .scenario-group .scenario-btn {
+            width: 100%;
+            margin-top: 8px;
         }
 
         .scenario-btn {
@@ -2475,36 +2514,7 @@
                 <h2 class="panel-title" id="scenariosTitle">Scenarios</h2>
             </div>
 
-            <div class="scenarios">
-                <button class="scenario-btn" onclick="loadScenario('warehouse')">
-                    <span class="scenario-icon">🏭</span>
-                    <div class="scenario-info">
-                        <div class="scenario-name" id="scenario1Name">Warehouse Monitor</div>
-                        <div class="scenario-desc" id="scenario1Desc">PLC + Sensors + Gateway</div>
-                    </div>
-                </button>
-                <button class="scenario-btn" onclick="loadScenario('temperature')">
-                    <span class="scenario-icon">🌡️</span>
-                    <div class="scenario-info">
-                        <div class="scenario-name" id="scenario2Name">Temperature Control</div>
-                        <div class="scenario-desc" id="scenario2Desc">Sensors + Actuators + Alarm</div>
-                    </div>
-                </button>
-                <button class="scenario-btn" onclick="loadScenario('inventory')">
-                    <span class="scenario-icon">📦</span>
-                    <div class="scenario-info">
-                        <div class="scenario-name" id="scenario3Name">Inventory Tracking</div>
-                        <div class="scenario-desc" id="scenario3Desc">Motion + PLC + Gateway</div>
-                    </div>
-                </button>
-                <button class="scenario-btn" onclick="loadScenario('conveyor')">
-                    <span class="scenario-icon">⏱️</span>
-                    <div class="scenario-info">
-                        <div class="scenario-name" id="scenario4Name">Conveyor Belt</div>
-                        <div class="scenario-desc" id="scenario4Desc">Timers + Counter + PLC</div>
-                    </div>
-                </button>
-            </div>
+            <div class="scenarios" id="scenarioList"></div>
         </div>
     </div>
 
@@ -5039,8 +5049,34 @@
         // ==================== SCENARIO DEFINITIONS ====================
         // Κάθε σενάριο έχει τα εξαρτήματα, το script του PLC και τις συνδέσεις
         // (δείκτης πηγής, event, δείκτης στόχου, ενέργεια), έτοιμο για Start.
+        const scenarioGroups = [
+            { en: 'Sensors and alerts', gr: 'Αισθητήρες και ειδοποιήσεις', ids: ['warehouse', 'temperature', 'inventory'] },
+            { en: 'Motors and pumps', gr: 'Κινητήρες και αντλίες', ids: ['starDelta', 'tank'] },
+            { en: 'Timers and counters', gr: 'Χρονικά και μετρητές', ids: ['conveyor', 'traffic'] }
+        ];
+
+        function renderScenarios() {
+            const list = document.getElementById('scenarioList');
+            const open = Array.from(list.children).findIndex(g => g.open);
+            // Ίδιο name: ανοίγει μία κατηγορία κάθε φορά
+            list.innerHTML = scenarioGroups.map((group, i) => `
+                <details class="scenario-group" name="scenarios" ${i === Math.max(0, open) ? 'open' : ''}>
+                    <summary>${group[currentLang]}<span class="scenario-count">${group.ids.length}</span></summary>
+                    ${group.ids.map(id => `<button class="scenario-btn" onclick="loadScenario('${id}')">
+                        <span class="scenario-icon">${scenarios[id].icon}</span>
+                        <div class="scenario-info">
+                            <div class="scenario-name">${scenarios[id].name[currentLang]}</div>
+                            <div class="scenario-desc">${scenarios[id].desc[currentLang]}</div>
+                        </div>
+                    </button>`).join('')}
+                </details>`).join('');
+        }
+
         const scenarios = {
             warehouse: {
+                icon: '🏭',
+                name: { en: 'Warehouse Monitor', gr: 'Παρακολούθηση Αποθήκης' },
+                desc: { en: 'PLC + Sensors + Gateway', gr: 'PLC + Αισθητήρες + Πύλη' },
                 components: [
                     { type: 'temp-sensor', x: 20, y: 10 },
                     { type: 'humidity-sensor', x: 20, y: 205 },
@@ -5056,6 +5092,9 @@
                 ]
             },
             temperature: {
+                icon: '🌡️',
+                name: { en: 'Temperature Control', gr: 'Έλεγχος Θερμοκρασίας' },
+                desc: { en: 'Sensors + Actuators + Alarm', gr: 'Αισθητήρες + Ενεργοποιητές + Συναγερμός' },
                 components: [
                     { type: 'temp-sensor', x: 20, y: 110 },
                     { type: 'plc', x: 285, y: 75, script: '// ON > 28, OFF < 24\nIF IN1 > 28 THEN\n  OUT1 = ON\nEND IF\nIF IN1 < 24 THEN\n  OUT1 = OFF\nEND IF\n// Alarm > 40\nOUT2 = IN1 > 40' },
@@ -5069,6 +5108,9 @@
                 ]
             },
             inventory: {
+                icon: '📦',
+                name: { en: 'Inventory Tracking', gr: 'Παρακολούθηση Αποθέματος' },
+                desc: { en: 'Motion + PLC + Gateway', gr: 'Κίνηση + PLC + Πύλη' },
                 components: [
                     { type: 'motion-sensor', x: 20, y: 110 },
                     { type: 'plc', x: 285, y: 75, script: 'OUT1 = IN1' },
@@ -5085,6 +5127,9 @@
             // Ο διακόπτης ξεκινά την ταινία μετά από 3 s, περνά ένα κομμάτι
             // το δευτερόλεπτο, στα 5 σταματά. Το μπουτόν μηδενίζει.
             conveyor: {
+                icon: '⏱️',
+                name: { en: 'Conveyor Belt', gr: 'Μεταφορική Ταινία' },
+                desc: { en: 'Timers + Counter + PLC', gr: 'Χρονικά + Μετρητής + PLC' },
                 components: [
                     { type: 'switch', x: 20, y: 60 },
                     { type: 'push-button', x: 20, y: 250 },
@@ -5107,6 +5152,101 @@
                     [2, 'OUT1changed', 3, 'start'],
                     [2, 'OUT2changed', 4, 'setValue'],
                     [2, 'OUT3changed', 5, 'turnOn']
+                ]
+            },
+            // START: κύριο ρελέ και αστέρας για 5 s, παύση 0,5 s, τρίγωνο
+            starDelta: {
+                icon: '⚡',
+                name: { en: 'Star-Delta Starter', gr: 'Αστέρας-Τρίγωνο' },
+                desc: { en: 'START/STOP + 3 contactors + motor', gr: 'START/STOP + 3 ρελέ + κινητήρας' },
+                components: [
+                    { type: 'push-button', x: 20, y: 130, icon: '🟢', label: { en: 'START', gr: 'START' } },
+                    { type: 'push-button', x: 20, y: 320, label: { en: 'STOP', gr: 'STOP' } },
+                    {
+                        type: 'plc', x: 285, y: 120,
+                        script: {
+                            en: '// IN1 START, IN2 STOP\nM1 = (IN1 OR M1) AND NOT IN2\n// Star for 5 s, then a 0.5 s pause\nT1 = TON(M1, 5)\nT2 = TON(T1, 0.5)\n// Main, star, delta\nOUT1 = M1\nOUT2 = M1 AND NOT T1\nOUT3 = T2 AND NOT OUT2',
+                            gr: '// IN1 START, IN2 STOP\nM1 = (IN1 OR M1) AND NOT IN2\n// Αστέρας για 5 s, μετά παύση 0,5 s\nT1 = TON(M1, 5)\nT2 = TON(T1, 0.5)\n// Κύριο, αστέρας, τρίγωνο\nOUT1 = M1\nOUT2 = M1 AND NOT T1\nOUT3 = T2 AND NOT OUT2'
+                        }
+                    },
+                    { type: 'contactor', x: 580, y: 155, label: { en: 'K1 Main', gr: 'K1 Κύριο' } },
+                    { type: 'contactor', x: 580, y: 300, label: { en: 'K2 Star', gr: 'K2 Αστέρας' } },
+                    { type: 'contactor', x: 580, y: 445, label: { en: 'K3 Delta', gr: 'K3 Τρίγωνο' } },
+                    { type: 'motor', x: 580, y: 10 }
+                ],
+                connections: [
+                    [0, 'pressed', 2, 'setIN1'],
+                    [0, 'released', 2, 'setIN1'],
+                    [1, 'pressed', 2, 'setIN2'],
+                    [1, 'released', 2, 'setIN2'],
+                    [2, 'OUT1changed', 3, 'engage'],
+                    [2, 'OUT2changed', 4, 'engage'],
+                    [2, 'OUT3changed', 5, 'engage'],
+                    [2, 'OUT1changed', 6, 'start']
+                ]
+            },
+            // Η δεξαμενή είναι δεύτερο PLC που παριστάνει τη στάθμη, ώστε το
+            // πρόγραμμα του ελέγχου να μένει όπως θα ήταν σε αληθινό PLC.
+            tank: {
+                icon: '🛢️',
+                name: { en: 'Pump and Tank', gr: 'Αντλία με Δεξαμενή' },
+                desc: { en: 'Level 30-80% + overflow alarm', gr: 'Στάθμη 30-80% + συναγερμός υπερχείλισης' },
+                components: [
+                    { type: 'switch', x: 20, y: 60, icon: '🚰', label: { en: 'Consumption', gr: 'Κατανάλωση' } },
+                    { type: 'switch', x: 20, y: 250, icon: '🌧️', label: { en: 'Rain', gr: 'Βροχή' } },
+                    {
+                        type: 'plc', x: 195, y: 40, icon: '🛢️', label: { en: 'Tank', gr: 'Δεξαμενή' },
+                        script: {
+                            en: '// Simulated tank, M1 = level %\n// IN1 pump, IN2 consumption, IN3 rain\nIF IN1 THEN\n  M1 = M1 + 1\nEND IF\nIF IN2 THEN\n  M1 = M1 - 0.5\nEND IF\nIF IN3 THEN\n  M1 = M1 + 0.8\nEND IF\nIF M1 > 100 THEN\n  M1 = 100\nEND IF\nIF M1 < 0 THEN\n  M1 = 0\nEND IF\nOUT1 = M1',
+                            gr: '// Εικονική δεξαμενή, M1 = στάθμη %\n// IN1 αντλία, IN2 κατανάλωση, IN3 βροχή\nIF IN1 THEN\n  M1 = M1 + 1\nEND IF\nIF IN2 THEN\n  M1 = M1 - 0.5\nEND IF\nIF IN3 THEN\n  M1 = M1 + 0.8\nEND IF\nIF M1 > 100 THEN\n  M1 = 100\nEND IF\nIF M1 < 0 THEN\n  M1 = 0\nEND IF\nOUT1 = M1'
+                        }
+                    },
+                    {
+                        type: 'plc', x: 430, y: 40, label: { en: 'Pump PLC', gr: 'PLC Αντλίας' },
+                        script: {
+                            en: '// IN1 level %\n// Pump: ON below 30, OFF above 80\nIF IN1 < 30 THEN\n  OUT1 = ON\nEND IF\nIF IN1 > 80 THEN\n  OUT1 = OFF\nEND IF\n// Overflow above 95\nOUT2 = IN1 > 95\nOUT3 = IN1',
+                            gr: '// IN1 στάθμη %\n// Αντλία: ON κάτω από 30, OFF πάνω από 80\nIF IN1 < 30 THEN\n  OUT1 = ON\nEND IF\nIF IN1 > 80 THEN\n  OUT1 = OFF\nEND IF\n// Υπερχείλιση πάνω από 95\nOUT2 = IN1 > 95\nOUT3 = IN1'
+                        }
+                    },
+                    { type: 'motor', x: 670, y: 10, label: { en: 'Pump', gr: 'Αντλία' } },
+                    { type: 'alarm', x: 670, y: 155, label: { en: 'Overflow', gr: 'Υπερχείλιση' } },
+                    { type: 'display', x: 670, y: 300, label: { en: 'Level %', gr: 'Στάθμη %' } }
+                ],
+                connections: [
+                    [0, 'turnedOn', 2, 'setIN2'],
+                    [0, 'turnedOff', 2, 'setIN2'],
+                    [1, 'turnedOn', 2, 'setIN3'],
+                    [1, 'turnedOff', 2, 'setIN3'],
+                    [2, 'OUT1changed', 3, 'setIN1'],
+                    [3, 'OUT1changed', 2, 'setIN1'],
+                    [3, 'OUT1changed', 4, 'start'],
+                    [3, 'OUT2changed', 5, 'trigger'],
+                    [3, 'OUT3changed', 6, 'setValue']
+                ]
+            },
+            traffic: {
+                icon: '🚦',
+                name: { en: 'Traffic Lights', gr: 'Φανάρια' },
+                desc: { en: 'Timed cycle with 5 timers', gr: 'Κύκλος με 5 χρονικά' },
+                components: [
+                    { type: 'switch', x: 20, y: 150, label: { en: 'Normal operation', gr: 'Κανονική λειτουργία' } },
+                    {
+                        type: 'plc', x: 285, y: 30,
+                        script: {
+                            en: '// IN1 ON: normal, OFF: flashing orange\nT1 = TON(IN1 AND NOT T3, 5)\nT2 = TON(T1, 5)\nT3 = TON(T2, 2)\nT4 = TON(NOT IN1 AND NOT T5, 0.5)\nT5 = TON(T4, 0.5)\n// Red, orange, green\nOUT1 = IN1 AND NOT T1\nOUT2 = T2 OR T4\nOUT3 = T1 AND NOT T2',
+                            gr: '// IN1 ON: κανονικά, OFF: πορτοκαλί που αναβοσβήνει\nT1 = TON(IN1 AND NOT T3, 5)\nT2 = TON(T1, 5)\nT3 = TON(T2, 2)\nT4 = TON(NOT IN1 AND NOT T5, 0.5)\nT5 = TON(T4, 0.5)\n// Κόκκινο, πορτοκαλί, πράσινο\nOUT1 = IN1 AND NOT T1\nOUT2 = T2 OR T4\nOUT3 = T1 AND NOT T2'
+                        }
+                    },
+                    { type: 'lamp', x: 560, y: 10, icon: '🔴', label: { en: 'Red', gr: 'Κόκκινο' } },
+                    { type: 'lamp', x: 560, y: 155, icon: '🟠', label: { en: 'Orange', gr: 'Πορτοκαλί' } },
+                    { type: 'lamp', x: 560, y: 300, icon: '🟢', label: { en: 'Green', gr: 'Πράσινο' } }
+                ],
+                connections: [
+                    [0, 'turnedOn', 1, 'setIN1'],
+                    [0, 'turnedOff', 1, 'setIN1'],
+                    [1, 'OUT1changed', 2, 'turnOn'],
+                    [1, 'OUT2changed', 3, 'turnOn'],
+                    [1, 'OUT3changed', 4, 'turnOn']
                 ]
             }
         };
@@ -5140,14 +5280,6 @@
                 dataSecLabel: 'DATA/SEC',
                 connectionsListTitle: 'Connections',
                 scenariosTitle: 'Scenarios',
-                scenario1Name: 'Warehouse Monitor',
-                scenario1Desc: 'PLC + Sensors + Gateway',
-                scenario2Name: 'Temperature Control',
-                scenario2Desc: 'Sensors + Actuators + Alarm',
-                scenario3Name: 'Inventory Tracking',
-                scenario3Desc: 'Motion + PLC + Gateway',
-                scenario4Name: 'Conveyor Belt',
-                scenario4Desc: 'Timers + Counter + PLC',
                 placeholderText: 'Drag components here',
                 statusText: 'Ready. Sign in to save projects.',
                 authModalTitle: 'Authentication',
@@ -5217,14 +5349,6 @@
                 dataSecLabel: 'ΔΕΔΟΜΕΝΑ/ΔΕΥ',
                 connectionsListTitle: 'Συνδέσεις',
                 scenariosTitle: 'Σενάρια',
-                scenario1Name: 'Παρακολούθηση Αποθήκης',
-                scenario1Desc: 'PLC + Αισθητήρες + Πύλη',
-                scenario2Name: 'Έλεγχος Θερμοκρασίας',
-                scenario2Desc: 'Αισθητήρες + Ενεργοποιητές + Συναγερμός',
-                scenario3Name: 'Παρακολούθηση Αποθέματος',
-                scenario3Desc: 'Κίνηση + PLC + Πύλη',
-                scenario4Name: 'Μεταφορική Ταινία',
-                scenario4Desc: 'Χρονικά + Μετρητής + PLC',
                 placeholderText: 'Σύρετε εξαρτήματα εδώ',
                 statusText: 'Έτοιμο. Συνδεθείτε για αποθήκευση.',
                 authModalTitle: 'Πιστοποίηση',
@@ -5744,10 +5868,10 @@
             placedComponents.forEach(comp => {
                 const compData = componentTypes[currentLang].find(c => c.id === comp.componentId);
                 if (compData) {
-                    comp.name = compData.name;
+                    comp.name = componentLabel(comp, compData);
                     const element = document.getElementById(comp.id);
                     if (element) {
-                        element.querySelector('.placed-name').textContent = compData.name;
+                        element.querySelector('.placed-name').textContent = comp.name;
                         if (comp.componentId === 'plc') {
                             fillPlcHelp(element);
                             const plcState = componentRuntimeState[comp.id];
@@ -5840,14 +5964,7 @@
             document.getElementById('dataSecLabel').textContent = t.dataSecLabel;
             if (document.getElementById('connectionsListTitle')) document.getElementById('connectionsListTitle').textContent = t.connectionsListTitle;
             document.getElementById('scenariosTitle').textContent = t.scenariosTitle;
-            document.getElementById('scenario1Name').textContent = t.scenario1Name;
-            document.getElementById('scenario1Desc').textContent = t.scenario1Desc;
-            document.getElementById('scenario2Name').textContent = t.scenario2Name;
-            document.getElementById('scenario2Desc').textContent = t.scenario2Desc;
-            document.getElementById('scenario3Name').textContent = t.scenario3Name;
-            document.getElementById('scenario3Desc').textContent = t.scenario3Desc;
-            document.getElementById('scenario4Name').textContent = t.scenario4Name;
-            document.getElementById('scenario4Desc').textContent = t.scenario4Desc;
+            renderScenarios();
             document.getElementById('placeholderText').textContent = t.placeholderText;
             document.getElementById('authModalTitle').textContent = t.authModalTitle;
             document.getElementById('loginTab').textContent = t.loginTab;
@@ -6132,7 +6249,13 @@
             document.addEventListener('touchcancel', onTouchEnd);
         }
 
-        function addComponent(compData, x, y, forcedId, forcedTimerConfig, forcedPlcScript, forcedTarget) {
+        function componentLabel(look, compData) {
+            const label = look && look.label;
+            return String((label && (label[currentLang] || label.en)) || compData.name);
+        }
+
+        // look: { label: { en, gr }, icon }, για όσα έχουν δικό τους όνομα στο σχέδιο
+        function addComponent(compData, x, y, forcedId, forcedTimerConfig, forcedPlcScript, forcedTarget, look) {
             let id;
             if (forcedId) {
                 // Restoring a saved component: keep its original instance id so
@@ -6150,8 +6273,10 @@
             const component = {
                 id: id,
                 componentId: compData.id,
-                name: compData.name,
-                icon: compData.icon,
+                name: componentLabel(look, compData),
+                icon: (look && look.icon) || compData.icon,
+                label: (look && look.label) || undefined,
+                ownIcon: (look && look.icon) || undefined,
                 type: compData.type,
                 // Χωρίς μονάδα έδειχνε «0null», και ο Timer «IDLEs»
                 unit: (compData.id === 'timer' ? '' : compData.unit) || '',
@@ -6270,7 +6395,7 @@ END IF`);
             const canvas = document.getElementById('canvas');
             
             const div = document.createElement('div');
-            div.className = 'placed-component';
+            div.className = 'placed-component' + (component.ownIcon && component.componentId === 'lamp' ? ' signal' : '');
             div.id = component.id;
             div.style.left = component.x + 'px';
             div.style.top = component.y + 'px';
@@ -6329,8 +6454,8 @@ END IF`);
 
             div.innerHTML = `
                 <button class="component-remove" onclick="event.stopPropagation(); removeComponent('${component.id}')">×</button>
-                <div class="placed-icon">${component.icon}</div>
-                <div class="placed-name">${component.name}</div>
+                <div class="placed-icon">${escapeHtml(component.icon)}</div>
+                <div class="placed-name">${escapeHtml(component.name)}</div>
                 <div class="placed-value">${component.value}${component.unit}</div>
                 ${component.componentId === 'thermostat' ? `<label class="thermostat-target"><span>${tr('Target', 'Στόχος')}</span>
                     <input type="number" min="${sliderCfg.min}" max="${sliderCfg.max}" step="${sliderCfg.step}" value="${component.target}"> °C</label>` : ''}
@@ -7028,7 +7153,7 @@ END IF`);
             placedComponents.forEach(function(comp) {
                 const type = comp.componentId;
                 seen[type] = (seen[type] || 0) + 1;
-                const name = comp.name + (totals[type] > 1 ? ' ' + seen[type] : '');
+                const name = comp.name + (totals[type] > 1 && !comp.label ? ' ' + seen[type] : '');
                 const state = () => componentRuntimeState[comp.id] || {};
                 const add = (suffix, label, unit, read) => list.push({ key: comp.id + suffix, label, unit, read, comp });
 
@@ -8627,6 +8752,7 @@ END IF`);
             }
 
             simulationRunning = !simulationRunning;
+            document.getElementById('canvas').classList.toggle('running', simulationRunning);
             
             const startBtn = document.getElementById('simulateBtn');
             const stopBtn = document.getElementById('stopBtn');
@@ -8682,7 +8808,7 @@ END IF`);
             const scenario = scenarios[type];
             const placed = scenario.components.map(sc => {
                 const compData = componentTypes[currentLang].find(c => c.id === sc.type);
-                return addComponent(compData, sc.x, sc.y, null, null, sc.script && sc.script.en ? sc.script[currentLang] : sc.script);
+                return addComponent(compData, sc.x, sc.y, null, null, sc.script && sc.script.en ? sc.script[currentLang] : sc.script, undefined, sc);
             });
             scenario.connections.forEach(([source, sourceEvent, target, targetAction]) => {
                 connections.push({
@@ -8972,7 +9098,9 @@ END IF`);
                     // a no-op for them.
                     timerConfig: c.timerConfig,
                     plcScript: c.plcScript,
-                    target: c.target
+                    target: c.target,
+                    label: c.label,
+                    icon: c.ownIcon
                 })),
                 connections: connections.map(conn => ({
                     id: conn.id,
@@ -9067,7 +9195,7 @@ END IF`);
             placedComponents.slice().forEach(c => removeComponent(c.id));
             data.components.forEach(function(comp) {
                 const compData = componentTypes[currentLang].find(c => c.id === comp.componentId);
-                if (compData) addComponent(compData, comp.x, comp.y, comp.id, comp.timerConfig, comp.plcScript, comp.target);
+                if (compData) addComponent(compData, comp.x, comp.y, comp.id, comp.timerConfig, comp.plcScript, comp.target, comp);
             });
             connections = data.connections;
 
@@ -9295,7 +9423,7 @@ END IF`);
                 data.components.forEach(comp => {
                     const compData = componentTypes[currentLang].find(c => c.id === comp.componentId);
                     if (compData) {
-                        addComponent(compData, comp.x, comp.y, comp.id, comp.timerConfig, comp.plcScript, comp.target);
+                        addComponent(compData, comp.x, comp.y, comp.id, comp.timerConfig, comp.plcScript, comp.target, comp);
                     }
                 });
             }
