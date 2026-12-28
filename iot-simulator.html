@@ -1099,14 +1099,17 @@
             font-variant-numeric: tabular-nums;
         }
         .plc-pin {
-            display: flex;
+            display: grid;
+            grid-template-columns: auto auto 1fr;
+            align-content: start;
             align-items: center;
-            gap: 5px;
+            gap: 0 5px;
             min-width: 66px;
             color: #94a3b8;
         }
         .plc-pin.out {
-            justify-content: flex-end;
+            grid-template-columns: 1fr auto auto;
+            text-align: right;
         }
         .plc-pin b {
             color: #e2e8f0;
@@ -1117,6 +1120,46 @@
             flex: none;
             border-radius: 50%;
             background: #334155;
+        }
+        .plc-pin em {
+            grid-column: 1 / -1;
+            max-width: 84px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-size: 10px;
+            font-style: normal;
+            line-height: 1.2;
+            color: #cbd5e1;
+        }
+        .plc-pin em:empty {
+            display: none;
+        }
+        .plc-pin.out em {
+            justify-self: end;
+        }
+        .plc-names > div {
+            display: grid;
+            grid-auto-flow: column;
+            grid-template: repeat(4, auto) / 1fr 1fr;
+            gap: 5px 8px;
+            margin-top: 6px;
+        }
+        .plc-names label {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .plc-names input {
+            flex: 1;
+            width: 0;
+            min-width: 0;
+            padding: 4px 6px;
+            border: 1px solid rgba(148, 163, 184, 0.3);
+            border-radius: 5px;
+            background: rgba(30, 41, 59, 0.8);
+            color: #e2e8f0;
+            font: inherit;
         }
         .plc-pin.on i {
             background: #10b981;
@@ -1415,6 +1458,11 @@
             box-shadow: 0 0 15px rgba(239, 68, 68, 0.5);
         }
 
+        .print-pair {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
         .component-rename {
             position: absolute;
             top: -10px;
@@ -1646,6 +1694,9 @@
             padding: 20px;
         }
 
+        .modal-content > h2 {
+            padding-right: 44px;
+        }
         .modal.active {
             display: flex;
         }
@@ -2149,20 +2200,44 @@
                 font-size: 10.5pt;
                 line-height: 1.4;
             }
-            #printSheet header,
             #printSheet footer {
                 display: flex;
                 justify-content: space-between;
                 align-items: baseline;
                 gap: 10mm;
             }
-            #printSheet header {
-                border-bottom: 1.5pt solid #0e7490;
-                padding-bottom: 2mm;
-                margin-bottom: 4mm;
+            #printSheet .print-frame {
+                border: 1pt solid #334155;
+                break-inside: avoid;
             }
-            #printSheet h1 {
-                font-size: 17pt;
+            #printSheet .print-frame img {
+                max-height: 140mm;
+                padding: 4mm;
+            }
+            #printSheet .print-title {
+                display: flex;
+                border-top: 1pt solid #334155;
+            }
+            #printSheet .print-title div {
+                flex: 1 1 0;
+                padding: 1.5mm 3mm 2mm;
+                font-weight: 600;
+                overflow-wrap: anywhere;
+            }
+            #printSheet .print-title div:first-child {
+                flex-grow: 2.2;
+            }
+            #printSheet .print-title div + div {
+                border-left: 0.5pt solid #334155;
+            }
+            #printSheet .print-title small {
+                display: block;
+                font-size: 8pt;
+                font-weight: 400;
+                color: #475569;
+            }
+            #printSheet .print-notes {
+                white-space: pre-wrap;
             }
             #printSheet h2 {
                 font-size: 12pt;
@@ -2482,7 +2557,7 @@
                     <span class="btn-icon">📸</span>
                     <span id="exportBtnText">Export PNG</span>
                 </button>
-                <button class="btn btn-orange" onclick="printProject()">
+                <button class="btn btn-orange" onclick="openPrintModal()">
                     <span class="btn-icon">🖨️</span>
                     <span id="printBtnText">Print</span>
                 </button>
@@ -3013,7 +3088,8 @@
             ['high', 'low'],
             ['objectDetected', 'objectCleared'],
             ['pressed', 'released'],
-            ['motionDetected', 'motionCleared']
+            ['motionDetected', 'motionCleared'],
+            ['triggered', 'cleared']
         ];
 
         // Legacy event-name aliases: an old saved connection may reference an
@@ -3169,7 +3245,7 @@
                 // Όταν το OUT γίνεται OFF εκτελείται η αντίθετη ενέργεια
                 // (turnOn -> turnOff), ενώ μια ενέργεια που ήδη σβήνει
                 // εκτελείται μόνο όταν το OUT είναι ON.
-                if (/^OUT[1-4]changed$/.test(eventName) && !plcTruthy(value)) {
+                if (/^(OUT[1-4]c|stateC)hanged$/.test(eventName) && !plcTruthy(value)) {
                     if (PLC_OFF_ACTION[action]) action = PLC_OFF_ACTION[action];
                     else if (PLC_ONLY_WHEN_ON.includes(action)) return;
                 }
@@ -4202,17 +4278,14 @@
         function exportScl(componentId) {
             const comp = getComponentInstanceById(componentId);
             const numeric = [], comments = {};
-            const note = (pin, text) => {
-                if (!comments[pin]) comments[pin] = text;
-                else if (!comments[pin].split(', ').includes(text)) comments[pin] += ', ' + text;
-            };
+            const partners = pinPartners(componentId);
+            PLC_PINS.forEach(function(pin) {
+                const name = pinName(comp, pin), wired = (partners[pin] || []).join(', ');
+                if (name || wired) comments[pin] = name && wired && name !== wired ? `${name} (${wired})` : name || wired;
+            });
             connections.forEach(function(conn) {
-                const pins = linePins(conn);
-                if (conn.target === componentId && pins.to) {
-                    if (NUMERIC_EVENTS.includes(conn.sourceEvent)) numeric.push(pins.to);
-                    note(pins.to, getComponentInstanceById(conn.source).name);
-                }
-                if (conn.source === componentId && pins.from) note(pins.from, getComponentInstanceById(conn.target).name);
+                const pin = linePins(conn).to;
+                if (conn.target === componentId && pin && NUMERIC_EVENTS.includes(conn.sourceEvent)) numeric.push(pin);
             });
 
             let text;
@@ -4431,7 +4504,35 @@
         // refreshes its visual. Every action this pass maps onto a single
         // boolean (`on`) — there's no value pipeline for actions yet (e.g.
         // setBrightness/setSpeed just flip the component "active").
-        function executeAction(componentInstanceId, actionName, value = null, isThreshold = false) {
+        // Βοηθητική επαφή: ό,τι οδηγείται (ρελέ, κινητήρας, βαλβίδα...) στέλνει
+        // πίσω την κατάστασή του. Με μικρή καθυστέρηση, όπως μια αληθινή επαφή,
+        // ώστε ένας κύκλος συνδέσεων να μην κολλάει τη σελίδα.
+        const FEEDBACK_DELAY_MS = 20;
+        const PLUG_LOAD_W = 100; // εικονικό φορτίο της έξυπνης πρίζας
+
+        function sendFeedback(componentId) {
+            const inst = getComponentInstanceById(componentId);
+            const events = (inst && getComponentTypeData(inst).events) || [];
+            const run = componentRuntimeState;
+            const on = !!run[componentId].on;
+            setTimeout(function() {
+                if (run !== componentRuntimeState || !getComponentInstanceById(componentId)) return;
+                if (events.includes('stateChanged')) fireEvent(componentId, 'stateChanged', on);
+                if (events.includes('triggered')) fireEvent(componentId, on ? 'triggered' : 'cleared', on);
+                if (events.includes('locked')) fireEvent(componentId, on ? 'locked' : 'unlocked', on);
+                if (events.includes('powerReading')) fireEvent(componentId, 'powerReading', on ? PLUG_LOAD_W : 0);
+            }, FEEDBACK_DELAY_MS);
+        }
+
+        function executeAction(componentInstanceId, actionName, value, isThreshold) {
+            const before = !!(componentRuntimeState[componentInstanceId] || {}).on;
+            applyAction(componentInstanceId, actionName, value, isThreshold);
+            const comp = getComponentInstanceById(componentInstanceId);
+            if (simulationRunning && comp && TARGET_COMPONENT_IDS.includes(comp.componentId) &&
+                before !== !!(componentRuntimeState[componentInstanceId] || {}).on) sendFeedback(componentInstanceId);
+        }
+
+        function applyAction(componentInstanceId, actionName, value = null, isThreshold = false) {
             if (!simulationRunning) return;
 
             const inst = getComponentInstanceById(componentInstanceId);
@@ -4700,6 +4801,8 @@
                 // events fired. Ignored by ordinary on/off actions, which key
                 // off the action name only, same as before.
                 fireEvent(componentId, state.on ? evtCfg.onEvent : evtCfg.offEvent, state.on);
+            } else {
+                sendFeedback(componentId); // κλειδαριά με το χέρι
             }
         }
 
@@ -5222,9 +5325,10 @@
                     { type: 'push-button', x: 20, y: 320, label: { en: 'STOP', gr: 'STOP' } },
                     {
                         type: 'plc', x: 285, y: 120,
+                        pinNames: { IN1: { en: 'START', gr: 'START' }, IN2: { en: 'STOP', gr: 'STOP' }, IN3: { en: 'K2 contact', gr: 'Επαφή K2' }, IN4: { en: 'K3 contact', gr: 'Επαφή K3' }, OUT1: { en: 'Main', gr: 'Κύριο' }, OUT2: { en: 'Star', gr: 'Αστέρας' }, OUT3: { en: 'Delta', gr: 'Τρίγωνο' } },
                         script: {
-                            en: '// IN1 START, IN2 STOP\nM1 = (IN1 OR M1) AND NOT IN2\n// Star for 5 s, then a 0.5 s pause\nT1 = TON(M1, 5)\nT2 = TON(T1, 0.5)\n// Main, star, delta\nOUT1 = M1\nOUT2 = M1 AND NOT T1\nOUT3 = T2 AND NOT OUT2',
-                            gr: '// IN1 START, IN2 STOP\nM1 = (IN1 OR M1) AND NOT IN2\n// Αστέρας για 5 s, μετά παύση 0,5 s\nT1 = TON(M1, 5)\nT2 = TON(T1, 0.5)\n// Κύριο, αστέρας, τρίγωνο\nOUT1 = M1\nOUT2 = M1 AND NOT T1\nOUT3 = T2 AND NOT OUT2'
+                            en: '// IN1 START, IN2 STOP\nM1 = (IN1 OR M1) AND NOT IN2\n// Interlock with the contacts of K2, K3\n// Star for 5 s, then a 0.5 s pause\nT1 = TON(M1, 5)\nT2 = TON(T1, 0.5)\n// Main, star, delta\nOUT1 = M1\nOUT2 = M1 AND NOT T1 AND NOT IN4\nOUT3 = T2 AND NOT IN3',
+                            gr: '// IN1 START, IN2 STOP\nM1 = (IN1 OR M1) AND NOT IN2\n// Αλληλομανδάλωση με επαφές K2, K3\n// Αστέρας για 5 s, μετά παύση 0,5 s\nT1 = TON(M1, 5)\nT2 = TON(T1, 0.5)\n// Κύριο, αστέρας, τρίγωνο\nOUT1 = M1\nOUT2 = M1 AND NOT T1 AND NOT IN4\nOUT3 = T2 AND NOT IN3'
                         }
                     },
                     { type: 'contactor', x: 580, y: 155, label: { en: 'K1 Main', gr: 'K1 Κύριο' } },
@@ -5240,7 +5344,9 @@
                     [2, 'OUT1changed', 3, 'engage'],
                     [2, 'OUT2changed', 4, 'engage'],
                     [2, 'OUT3changed', 5, 'engage'],
-                    [2, 'OUT1changed', 6, 'start']
+                    [2, 'OUT1changed', 6, 'start'],
+                    [4, 'stateChanged', 2, 'setIN3'],
+                    [5, 'stateChanged', 2, 'setIN4']
                 ]
             },
             // Η δεξαμενή είναι δεύτερο PLC που παριστάνει τη στάθμη, ώστε το
@@ -5254,6 +5360,7 @@
                     { type: 'switch', x: 20, y: 250, icon: '🌧️', label: { en: 'Rain', gr: 'Βροχή' } },
                     {
                         type: 'plc', x: 195, y: 40, icon: '🛢️', label: { en: 'Tank', gr: 'Δεξαμενή' },
+                        pinNames: { IN1: { en: 'Pump', gr: 'Αντλία' }, IN2: { en: 'Consumption', gr: 'Κατανάλωση' }, IN3: { en: 'Rain', gr: 'Βροχή' }, OUT1: { en: 'Level %', gr: 'Στάθμη %' } },
                         script: {
                             en: '// Simulated tank, M1 = level %\n// IN1 pump, IN2 consumption, IN3 rain\nIF IN1 THEN\n  M1 = M1 + 1\nEND IF\nIF IN2 THEN\n  M1 = M1 - 0.5\nEND IF\nIF IN3 THEN\n  M1 = M1 + 0.8\nEND IF\nIF M1 > 100 THEN\n  M1 = 100\nEND IF\nIF M1 < 0 THEN\n  M1 = 0\nEND IF\nOUT1 = M1',
                             gr: '// Εικονική δεξαμενή, M1 = στάθμη %\n// IN1 αντλία, IN2 κατανάλωση, IN3 βροχή\nIF IN1 THEN\n  M1 = M1 + 1\nEND IF\nIF IN2 THEN\n  M1 = M1 - 0.5\nEND IF\nIF IN3 THEN\n  M1 = M1 + 0.8\nEND IF\nIF M1 > 100 THEN\n  M1 = 100\nEND IF\nIF M1 < 0 THEN\n  M1 = 0\nEND IF\nOUT1 = M1'
@@ -5261,6 +5368,7 @@
                     },
                     {
                         type: 'plc', x: 430, y: 40, label: { en: 'Pump PLC', gr: 'PLC Αντλίας' },
+                        pinNames: { IN1: { en: 'Level %', gr: 'Στάθμη %' }, OUT1: { en: 'Pump', gr: 'Αντλία' }, OUT2: { en: 'Overflow', gr: 'Υπερχείλιση' }, OUT3: { en: 'Level %', gr: 'Στάθμη %' } },
                         script: {
                             en: '// IN1 level %\n// Pump: ON below 30, OFF above 80\nIF IN1 < 30 THEN\n  OUT1 = ON\nEND IF\nIF IN1 > 80 THEN\n  OUT1 = OFF\nEND IF\n// Overflow above 95\nOUT2 = IN1 > 95\nOUT3 = IN1',
                             gr: '// IN1 στάθμη %\n// Αντλία: ON κάτω από 30, OFF πάνω από 80\nIF IN1 < 30 THEN\n  OUT1 = ON\nEND IF\nIF IN1 > 80 THEN\n  OUT1 = OFF\nEND IF\n// Υπερχείλιση πάνω από 95\nOUT2 = IN1 > 95\nOUT3 = IN1'
@@ -5932,6 +6040,7 @@
                         element.querySelector('.placed-name').textContent = comp.name;
                         if (comp.componentId === 'plc') {
                             fillPlcHelp(element);
+                            renderPinNames(comp);
                             const plcState = componentRuntimeState[comp.id];
                             if (plcState && plcState.plcError) compilePlcScript(comp.id);
                         }
@@ -5992,6 +6101,14 @@
             document.getElementById('spaceTitle').textContent = tr('Ask for more space', 'Περισσότερος χώρος');
             document.getElementById('spaceLabel').textContent = tr('How many projects do you need, and for what?', 'Πόσα έργα χρειάζεσαι και για ποιον λόγο;');
             document.getElementById('spaceSend').textContent = tr('Send request', 'Αποστολή αιτήματος');
+            document.getElementById('printTitle').textContent = tr('Print', 'Εκτύπωση');
+            [['title', 'Title', 'Τίτλος'], ['designer', 'Designed by', 'Σχεδίαση'], ['number', 'Drawing no.', 'Αρ. σχεδίου'],
+             ['revision', 'Revision', 'Έκδοση'], ['notes', 'Notes', 'Σημειώσεις']].forEach(([f, en, gr]) => {
+                document.querySelector('label[for="print-' + f + '"]').textContent = tr(en, gr);
+            });
+            document.getElementById('printInfo').textContent = tr('All optional. They are saved with the project.', 'Όλα προαιρετικά. Σώζονται μαζί με το έργο.');
+            document.getElementById('printCancel').textContent = tr('Cancel', 'Άκυρο');
+            document.getElementById('printSubmit').textContent = tr('Print', 'Εκτύπωση');
             document.getElementById('renameTitle').textContent = tr('Rename component', 'Μετονομασία εξαρτήματος');
             document.getElementById('renameLabel').textContent = tr('Name (leave empty for the original)', 'Όνομα (κενό για το αρχικό)');
             document.getElementById('renameCancel').textContent = tr('Cancel', 'Άκυρο');
@@ -6374,6 +6491,7 @@
                 icon: (look && look.icon) || compData.icon,
                 label: (look && look.label) || undefined,
                 ownIcon: (look && look.icon) || undefined,
+                pinNames: (look && look.pinNames) || undefined,
                 type: compData.type,
                 // Χωρίς μονάδα έδειχνε «0null», και ο Timer «IDLEs»
                 unit: (compData.id === 'timer' ? '' : compData.unit) || '',
@@ -6441,7 +6559,7 @@
 
         function fillPlcHelp(el) {
             el.querySelector('.plc-scl-btn').textContent = tr('⬇ SCL for TIA Portal', '⬇ SCL για TIA Portal');
-            const help = el.querySelector('.plc-help');
+            const help = el.querySelector('.plc-syntax');
             help.querySelector('summary').textContent = tr('Syntax', 'Σύνταξη');
             help.querySelector('pre').textContent = tr(
 `IN1-IN4  OUT1-OUT4  M1-M8
@@ -6539,14 +6657,16 @@ END IF`);
             const plcPin = (pin, cls, inner) => `<div class="plc-pin ${cls}" data-pin="${pin}">${inner}</div>`;
             const plcSettingsHtml = isPlc ?
                 `<div class="plc-io">${[1, 2, 3, 4].map(n =>
-                    plcPin('IN' + n, 'in', `<i></i>IN${n} <b>–</b>`) + plcPin('OUT' + n, 'out', `<b>–</b> OUT${n}<i></i>`)).join('')}</div>
+                    plcPin('IN' + n, 'in', `<i></i>IN${n} <b>–</b><em></em>`) + plcPin('OUT' + n, 'out', `<b>–</b> OUT${n}<i></i><em></em>`)).join('')}</div>
                 <div class="plc-live"></div>
                 <button type="button" class="plc-settings-toggle" title="${currentLang === 'en' ? 'PLC script' : 'Script PLC'}">⚙️</button>
                 <div class="plc-settings-panel" style="display:none;">
                     <textarea class="plc-script-textarea" rows="10" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>
                     <div class="plc-script-error" style="display:none;"></div>
+                    <details class="plc-help plc-names"><summary></summary><div>${PLC_PINS.map(pin =>
+                        `<label>${pin}<input type="text" data-pin="${pin}" maxlength="24" autocomplete="off"></label>`).join('')}</div></details>
                     <button type="button" class="plc-scl-btn"></button>
-                    <details class="plc-help"><summary></summary><pre></pre></details>
+                    <details class="plc-help plc-syntax"><summary></summary><pre></pre></details>
                 </div>` : '';
 
             div.innerHTML = `
@@ -6660,6 +6780,19 @@ END IF`);
                 textarea.value = component.plcScript;
 
                 fillPlcHelp(div);
+                renderPinNames(component);
+                div.querySelectorAll('.plc-names input').forEach(function(input) {
+                    input.addEventListener('input', function() {
+                        const names = Object.assign({}, component.pinNames);
+                        const text = input.value.trim();
+                        if (text) names[input.dataset.pin] = text; else delete names[input.dataset.pin];
+                        component.pinNames = Object.keys(names).length ? names : undefined;
+                        renderPinNames(component);
+                        renderConnectionsList();
+                        renderTrendPicker();
+                        renderTrend();
+                    });
+                });
                 div.querySelector('.plc-scl-btn').addEventListener('click', () => exportScl(component.id));
 
                 [gearBtn, panel, textarea].forEach(function(el) {
@@ -7115,7 +7248,7 @@ END IF`);
             function point(end) {
                 const b = end.box;
                 if (end.pin) {
-                    const pin = b.el.querySelector('.plc-pin[data-pin="' + end.pin + '"]');
+                    const pin = b.el.querySelector('.plc-pin[data-pin="' + end.pin + '"] i');
                     return { x: end.side === 'right' ? b.x + b.w : b.x, y: b.y + b.el.clientTop + pin.offsetTop + pin.offsetHeight / 2 };
                 }
                 if (end.side === 'right') return { x: b.x + b.w, y: b.y + b.h * end.share };
@@ -7257,8 +7390,9 @@ END IF`);
 
                 if (type === 'plc') {
                     const prefix = totals.plc > 1 ? name + ' ' : '';
-                    ['IN1', 'IN2', 'IN3', 'IN4'].forEach(pin => add('.' + pin, prefix + pin, '', () => (state().plcInputs || {})[pin]));
-                    ['OUT1', 'OUT2', 'OUT3', 'OUT4'].forEach(pin => add('.' + pin, prefix + pin, '', () => (state().plcOutputs || {})[pin]));
+                    const pinTitle = pin => pin + (pinName(comp, pin) ? ' ' + pinName(comp, pin) : '');
+                    ['IN1', 'IN2', 'IN3', 'IN4'].forEach(pin => add('.' + pin, prefix + pinTitle(pin), '', () => (state().plcInputs || {})[pin]));
+                    ['OUT1', 'OUT2', 'OUT3', 'OUT4'].forEach(pin => add('.' + pin, prefix + pinTitle(pin), '', () => (state().plcOutputs || {})[pin]));
                     const ast = state().plcAst;
                     if (!ast) return;
                     const block = (n, field) => (((state().plcMem || {}).blocks || {})[n] || {})[field];
@@ -7286,7 +7420,9 @@ END IF`);
             const wired = {};
             connections.forEach(function(conn) {
                 const pins = linePins(conn);
-                wired[conn.source + (pins.from ? '.' + pins.from : '')] = true;
+                // Οι επαφές επιβεβαίωσης φαίνονται ήδη από την έξοδο που τις οδηγεί
+                const source = getComponentInstanceById(conn.source);
+                if (source && !TARGET_COMPONENT_IDS.includes(source.componentId)) wired[conn.source + (pins.from ? '.' + pins.from : '')] = true;
                 if (!pins.to && !pins.from) wired[conn.target] = true;
             });
             const picked = all.filter(s => wired[s.key]);
@@ -7649,6 +7785,33 @@ END IF`);
 
         // ==================== PRINT ====================
         // Πρώτη σελίδα το σχέδιο, μετά οι συνδέσεις, οι ρυθμίσεις και τα scripts.
+        // Υπόμνημα του σχεδίου, σώζεται μαζί με το έργο
+        let titleBlock = {};
+        const TITLE_FIELDS = ['title', 'designer', 'number', 'revision', 'notes'];
+
+        function openPrintModal() {
+            if (placedComponents.length === 0) {
+                showAlert(tr('Add components first', 'Προσθέστε εξαρτήματα πρώτα'), 'warning');
+                return;
+            }
+            const defaults = {
+                title: currentProjectInfo ? currentProjectInfo.name : '',
+                designer: (currentUser && currentUser.full_name) || ''
+            };
+            TITLE_FIELDS.forEach(f => {
+                document.getElementById('print-' + f).value = f in titleBlock ? titleBlock[f] : defaults[f] || '';
+            });
+            document.getElementById('printModal').classList.add('active');
+        }
+
+        function submitPrint(event) {
+            event.preventDefault();
+            titleBlock = {};
+            TITLE_FIELDS.forEach(f => { titleBlock[f] = document.getElementById('print-' + f).value.trim(); });
+            closeModal('printModal');
+            printProject();
+        }
+
         async function printProject() {
             if (placedComponents.length === 0) {
                 showAlert(tr('Add components first', 'Προσθέστε εξαρτήματα πρώτα'), 'warning');
@@ -7679,14 +7842,35 @@ END IF`);
                     if (drawTrend(paper, 1100, TREND_PAPER)) trendImage = `<h2>${tr('Trend', 'Γράφημα')}</h2><img alt="" src="${paper.toDataURL()}">`;
                 }
 
+                const pins = placedComponents.filter(c => c.componentId === 'plc').map(function(plc) {
+                    const partners = pinPartners(plc.id);
+                    const used = PLC_PINS.filter(pin => pinName(plc, pin) || partners[pin]);
+                    if (!used.length) return '';
+                    return `<h2>${tr('Inputs and outputs', 'Είσοδοι και έξοδοι')}: ${escapeHtml(plc.name)}</h2><table><thead><tr><th>IN/OUT</th><th>${tr('Name', 'Όνομα')}</th><th>${tr('Connected to', 'Συνδέεται με')}</th></tr></thead><tbody>` +
+                        used.map(pin => `<tr><td>${pin}</td><td>${escapeHtml(pinName(plc, pin))}</td><td>${escapeHtml((partners[pin] || []).join(', '))}</td></tr>`).join('') + '</tbody></table>';
+                }).join('');
+
+                const cell = (label, value) => value ? `<div><small>${label}</small>${escapeHtml(value)}</div>` : '';
+                const notes = titleBlock.notes ? `<h2>${tr('Notes', 'Σημειώσεις')}</h2><p class="print-notes">${escapeHtml(titleBlock.notes)}</p>` : '';
+
                 const sheet = document.getElementById('printSheet');
                 sheet.innerHTML = `
-                    <header><h1>${escapeHtml(info.name)}</h1><span>${new Date().toLocaleDateString(currentLang === 'gr' ? 'el-GR' : 'en-GB')}</span></header>
                     ${info.description ? `<p class="print-desc">${escapeHtml(info.description)}</p>` : ''}
-                    <img alt="" src="${image.toDataURL()}">
-                    ${rows || timers || scripts || trendImage ? `<section class="print-lists">
+                    <div class="print-frame">
+                        <img alt="" src="${image.toDataURL()}">
+                        <div class="print-title">
+                            ${cell(tr('Title', 'Τίτλος'), titleBlock.title || info.name)}
+                            ${cell(tr('Designed by', 'Σχεδίαση'), titleBlock.designer)}
+                            ${cell(tr('Drawing no.', 'Αρ. σχεδίου'), titleBlock.number)}
+                            ${cell(tr('Revision', 'Έκδοση'), titleBlock.revision)}
+                            ${cell(tr('Date', 'Ημερομηνία'), new Date().toLocaleDateString(currentLang === 'gr' ? 'el-GR' : 'en-GB'))}
+                        </div>
+                    </div>
+                    ${notes || rows || timers || scripts || trendImage ? `<section class="print-lists">
+                        ${notes}
                         ${trendImage}
                         ${rows ? `<h2>${tr('Connections', 'Συνδέσεις')}</h2><table><thead><tr><th>#</th><th>${tr('Source', 'Πηγή')}</th><th>${tr('Target', 'Στόχος')}</th><th>${tr('Logic', 'Λογική')}</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
+                        ${pins}
                         ${timers ? `<h2>${tr('Timers', 'Χρονοδιακόπτες')}</h2><ul>${timers}</ul>` : ''}
                         ${scripts}
                     </section>` : ''}
@@ -7759,6 +7943,7 @@ END IF`);
             }
             applyZoom(1);
             trendSelected = null;
+            titleBlock = {};
             clearTrend();
             updateStatusMessage();
             return true;
@@ -7937,6 +8122,55 @@ END IF`);
             setTarget: 'Ρύθμιση στόχου',
             publish: 'Δημοσίευση'
         };
+
+        const PLC_PINS = ['IN1', 'IN2', 'IN3', 'IN4', 'OUT1', 'OUT2', 'OUT3', 'OUT4'];
+
+        // Το όνομα που έδωσε ο χρήστης σε ακροδέκτη, ή ''
+        function pinName(comp, pin) {
+            const name = comp && comp.pinNames && comp.pinNames[pin];
+            if (!name) return '';
+            return String(typeof name === 'string' ? name : name[currentLang] || name.en || '');
+        }
+
+        // «Εγγραφή στο IN1» -> «Εγγραφή στο IN1 (START)»
+        function withPinName(comp, text) {
+            const m = comp && comp.componentId === 'plc' && /\b(IN|OUT)[1-4]\b/.exec(text);
+            const name = m ? pinName(comp, m[0]) : '';
+            return name ? `${text} (${name})` : text;
+        }
+
+        // Με τι είναι συνδεδεμένος κάθε ακροδέκτης: { IN1: ['Διακόπτης'], ... }
+        function pinPartners(plcId) {
+            const partners = {};
+            const note = (pin, id) => {
+                const list = partners[pin] || (partners[pin] = []);
+                const other = getComponentInstanceById(id);
+                if (other && !list.includes(other.name)) list.push(other.name);
+            };
+            connections.forEach(function(conn) {
+                const pins = linePins(conn);
+                if (conn.target === plcId && pins.to) note(pins.to, conn.source);
+                if (conn.source === plcId && pins.from) note(pins.from, conn.target);
+            });
+            return partners;
+        }
+
+        function renderPinNames(comp) {
+            const el = document.getElementById(comp.id);
+            if (!el) return;
+            const partners = pinPartners(comp.id);
+            el.querySelector('.plc-names summary').textContent = tr('IN/OUT names', 'Ονόματα IN/OUT');
+            PLC_PINS.forEach(function(pin) {
+                const name = pinName(comp, pin);
+                const tag = el.querySelector('.plc-pin[data-pin="' + pin + '"] em');
+                tag.textContent = name;
+                tag.title = name;
+                const input = el.querySelector('.plc-names input[data-pin="' + pin + '"]');
+                if (input !== document.activeElement) input.value = name;
+                input.placeholder = (partners[pin] || []).join(', ');
+            });
+            requestConnectionLines();
+        }
 
         function humanizeIdentifier(str) {
             if (!str) return '';
@@ -8211,7 +8445,7 @@ END IF`);
             (sourceType.events || []).forEach(ev => {
                 const opt = document.createElement('option');
                 opt.value = ev;
-                opt.textContent = humanizeIdentifier(ev);
+                opt.textContent = withPinName(sourceInst, humanizeIdentifier(ev));
                 select.appendChild(opt);
             });
 
@@ -8268,7 +8502,7 @@ END IF`);
             actions.forEach(act => {
                 const opt = document.createElement('option');
                 opt.value = act;
-                opt.textContent = humanizeIdentifier(act);
+                opt.textContent = withPinName(targetInst, humanizeIdentifier(act));
                 select.appendChild(opt);
             });
 
@@ -8499,8 +8733,8 @@ END IF`);
         // caller already looked it up to render the source name.
         function describeConnectionLogic(conn, sourceInst) {
             const sourceType = getComponentTypeData(sourceInst);
-            const eventLabel = humanizeIdentifier(conn.sourceEvent);
-            const actionLabel = humanizeIdentifier(conn.targetAction);
+            const eventLabel = withPinName(sourceInst, humanizeIdentifier(conn.sourceEvent));
+            const actionLabel = withPinName(getComponentInstanceById(conn.target), humanizeIdentifier(conn.targetAction));
             const pair = sourceType ? getEventPairFor(sourceType) : null;
             const canonicalEvent = canonicalEventName(conn.sourceEvent);
 
@@ -8525,9 +8759,9 @@ END IF`);
             }
 
             // Έξοδος PLC: δείξε και τις δύο ενέργειες που θα εκτελεστούν
-            const plcOut = /^(OUT[1-4])changed$/.exec(conn.sourceEvent);
+            const plcOut = /^(OUT[1-4])changed$/.exec(conn.sourceEvent) || (conn.sourceEvent === 'stateChanged' && [null, eventLabel]);
             if (plcOut && PLC_OFF_ACTION[conn.targetAction]) {
-                return `${plcOut[1]}: ON → ${actionLabel}, OFF → ${humanizeIdentifier(PLC_OFF_ACTION[conn.targetAction])}`;
+                return `${withPinName(sourceInst, plcOut[1])}: ON → ${actionLabel}, OFF → ${humanizeIdentifier(PLC_OFF_ACTION[conn.targetAction])}`;
             }
 
             // No condition at all (unconditional forward, e.g. a sensor
@@ -8887,6 +9121,7 @@ END IF`);
         function updateStats() {
             document.getElementById('componentsCount').textContent = placedComponents.length;
             document.getElementById('connectionsCount').textContent = connections.length;
+            placedComponents.forEach(c => { if (c.componentId === 'plc') renderPinNames(c); });
             renderTrendPicker();
             if (!simulationRunning) renderTrend();
             if (undoIndex >= 0) scheduleRemember();
@@ -9198,7 +9433,8 @@ END IF`);
                     plcScript: c.plcScript,
                     target: c.target,
                     label: c.label,
-                    icon: c.ownIcon
+                    icon: c.ownIcon,
+                    pinNames: c.pinNames
                 })),
                 connections: connections.map(conn => ({
                     id: conn.id,
@@ -9208,6 +9444,7 @@ END IF`);
                     targetAction: conn.targetAction,
                     condition: conn.condition
                 })),
+                titleBlock: Object.values(titleBlock).some(Boolean) ? titleBlock : undefined,
                 trend: { open: trendIsOpen(), window: trendWindowSec, signals: trendSelected }
             };
         }
@@ -9254,7 +9491,7 @@ END IF`);
 
         function rememberChange() {
             clearTimeout(undoTimer);
-            workspaceDocs[workspaceDoc] = { id: currentProjectId, info: currentProjectInfo };
+            workspaceDocs[workspaceDoc] = { id: currentProjectId, info: currentProjectInfo, titleBlock };
             const now = serializeWorkspace();
             const data = JSON.stringify({ components: now.components, connections: now.connections });
             if (undoIndex >= 0 && undoStack[undoIndex].data === data) return;
@@ -9299,6 +9536,7 @@ END IF`);
 
             if (entry.doc !== workspaceDoc) {
                 workspaceDoc = entry.doc;
+                titleBlock = workspaceDocs[workspaceDoc].titleBlock || {};
                 currentProjectId = authToken ? workspaceDocs[workspaceDoc].id : null;
                 currentProjectInfo = authToken ? workspaceDocs[workspaceDoc].info : null;
             }
@@ -9540,6 +9778,8 @@ END IF`);
                 }
             });
 
+            titleBlock = {};
+            TITLE_FIELDS.forEach(f => { if (data && data.titleBlock && typeof data.titleBlock[f] === 'string') titleBlock[f] = data.titleBlock[f]; });
             const trend = (data && data.trend) || {};
             trendSelected = Array.isArray(trend.signals) ? trend.signals : null;
             if (TREND_WINDOWS.includes(trend.window)) trendWindowSec = trend.window;
@@ -9825,6 +10065,40 @@ END IF`);
     <div class="component-info-popup" id="componentInfoPopup"></div>
 
     <!-- Αίτημα για περισσότερο χώρο -->
+    <div class="modal" id="printModal">
+        <form class="modal-content" onsubmit="submitPrint(event)">
+            <button type="button" class="modal-close" onclick="closeModal('printModal')">×</button>
+            <h2 id="printTitle"></h2>
+            <p class="account-line" id="printInfo" style="margin-bottom: 16px;"></p>
+            <div class="form-group">
+                <label for="print-title"></label>
+                <input type="text" id="print-title" maxlength="80" autocomplete="off">
+            </div>
+            <div class="form-group">
+                <label for="print-designer"></label>
+                <input type="text" id="print-designer" maxlength="60" autocomplete="off">
+            </div>
+            <div class="print-pair">
+            <div class="form-group">
+                <label for="print-number"></label>
+                <input type="text" id="print-number" maxlength="30" autocomplete="off">
+            </div>
+            <div class="form-group">
+                <label for="print-revision"></label>
+                <input type="text" id="print-revision" maxlength="20" autocomplete="off">
+            </div>
+            </div>
+            <div class="form-group">
+                <label for="print-notes"></label>
+                <textarea id="print-notes" maxlength="1000" rows="3"></textarea>
+            </div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-dark" id="printCancel" onclick="closeModal('printModal')"></button>
+                <button type="submit" class="btn btn-cyan" id="printSubmit"></button>
+            </div>
+        </form>
+    </div>
+
     <div class="modal" id="renameModal">
         <form class="modal-content" onsubmit="saveRename(event)">
             <button type="button" class="modal-close" onclick="closeModal('renameModal')">×</button>
