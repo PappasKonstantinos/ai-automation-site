@@ -239,8 +239,9 @@
         }
 
         .component-tab {
-            flex: 1;
-            padding: 10px 6px;
+            flex: 1 1 auto;
+            padding: 10px 4px;
+            white-space: nowrap;
             background: none;
             border: none;
             cursor: pointer;
@@ -496,10 +497,39 @@
             min-width: 0;
         }
 
+        /* Σταθερές στήλες, στα μέτρα των ελληνικών: η μπάρα δεν αλλάζει
+           διάταξη όταν αλλάζει η γλώσσα. */
         .workspace-controls {
-            display: flex;
-            gap: 10px;
-            flex-wrap: wrap;
+            display: grid;
+            grid-template-columns: 0.95fr 1.2fr 1fr 1.3fr 1.05fr 1.2fr;
+            gap: 8px;
+        }
+        .workspace-controls .btn {
+            justify-content: center;
+            gap: 6px;
+            padding: 10px 8px;
+            font-size: 13px;
+            white-space: nowrap;
+        }
+        @media (min-width: 1201px) and (max-width: 1340px) {
+            .workspace-controls {
+                grid-template-columns: repeat(3, 1fr);
+            }
+        }
+        @media (min-width: 769px) {
+            .header .btn {
+                justify-content: center;
+            }
+            .home-link { min-width: 112px; }
+            #langToggle { min-width: 132px; }
+            #authBtn { min-width: 124px; }
+            #adminUsersBtn { min-width: 124px; }
+            #adminSettingsBtn { min-width: 134px; }
+            #accountBtn { min-width: 148px; }
+            #logoutText { min-width: 82px; }
+            .status-indicator { min-width: 120px; }
+            .user-role { min-width: 100px; text-align: center; }
+            #trendBtn { min-width: 96px; }
         }
 
         .canvas-container {
@@ -1353,7 +1383,9 @@
             color: #e2e8f0;
             text-align: center;
             font-size: 13px;
-            margin-bottom: 6px;
+            max-width: 180px;
+            margin: 0 auto 6px;
+            overflow-wrap: anywhere;
         }
 
         .placed-value {
@@ -1381,6 +1413,30 @@
             justify-content: center;
             transition: all 0.3s;
             box-shadow: 0 0 15px rgba(239, 68, 68, 0.5);
+        }
+
+        .component-rename {
+            position: absolute;
+            top: -10px;
+            left: -10px;
+            width: 28px;
+            height: 28px;
+            border: 2px solid rgba(15, 25, 35, 1);
+            border-radius: 50%;
+            background: #1e3a4c;
+            color: #67e8f9;
+            font-size: 13px;
+            line-height: 1;
+            cursor: pointer;
+        }
+        .canvas-container.running .component-rename {
+            display: none;
+        }
+        /* Με ποντίκι φαίνεται μόνο στο εξάρτημα που δείχνεις */
+        @media (hover: hover) {
+            .placed-component:not(:hover):not(.selected) .component-rename:not(:focus-visible) {
+                opacity: 0;
+            }
         }
 
         .component-remove:hover {
@@ -2277,13 +2333,12 @@
                 height: auto;
             }
             .workspace-controls {
-                gap: 8px;
+                grid-template-columns: repeat(3, 1fr);
             }
             .workspace-controls .btn {
-                width: auto;
-                flex: 1 1 28%;
-                padding: 9px 8px;
-                font-size: 13px;
+                gap: 4px;
+                padding: 9px 4px;
+                font-size: 12px;
             }
             .workspace-panel {
                 padding: 12px;
@@ -2311,6 +2366,9 @@
         }
 
         @media (max-width: 360px) {
+            .workspace-controls .btn-icon {
+                display: none;
+            }
             .zoom-controls button {
                 min-width: 28px;
                 padding: 0 5px;
@@ -5934,6 +5992,11 @@
             document.getElementById('spaceTitle').textContent = tr('Ask for more space', 'Περισσότερος χώρος');
             document.getElementById('spaceLabel').textContent = tr('How many projects do you need, and for what?', 'Πόσα έργα χρειάζεσαι και για ποιον λόγο;');
             document.getElementById('spaceSend').textContent = tr('Send request', 'Αποστολή αιτήματος');
+            document.getElementById('renameTitle').textContent = tr('Rename component', 'Μετονομασία εξαρτήματος');
+            document.getElementById('renameLabel').textContent = tr('Name (leave empty for the original)', 'Όνομα (κενό για το αρχικό)');
+            document.getElementById('renameCancel').textContent = tr('Cancel', 'Άκυρο');
+            document.getElementById('renameSave').textContent = tr('Rename', 'Μετονομασία');
+            document.querySelectorAll('.component-rename').forEach(el => { el.title = tr('Rename', 'Μετονομασία'); el.setAttribute('aria-label', el.title); });
             document.getElementById('usersTitle').textContent = tr('Users', 'Χρήστες');
             document.getElementById('usersSearch').placeholder = tr('Search name or email', 'Αναζήτηση ονόματος ή email');
             document.getElementById('headerTitle').textContent = t.headerTitle;
@@ -6250,11 +6313,45 @@
         }
 
         function componentLabel(look, compData) {
+            // Κείμενο όταν το έγραψε ο χρήστης, { en, gr } στα έτοιμα σενάρια
             const label = look && look.label;
+            if (typeof label === 'string') return label || compData.name;
             return String((label && (label[currentLang] || label.en)) || compData.name);
         }
 
-        // look: { label: { en, gr }, icon }, για όσα έχουν δικό τους όνομα στο σχέδιο
+        let renamingId = null;
+
+        function openRenameModal(id) {
+            const comp = getComponentInstanceById(id);
+            if (!comp) return;
+            renamingId = id;
+            const input = document.getElementById('renameInput');
+            input.placeholder = getComponentTypeData(comp).name;
+            input.value = comp.name;
+            document.getElementById('renameModal').classList.add('active');
+            input.focus();
+            input.select();
+        }
+
+        function saveRename(event) {
+            event.preventDefault();
+            closeModal('renameModal');
+            const comp = getComponentInstanceById(renamingId);
+            if (!comp) return;
+            const compData = getComponentTypeData(comp);
+            const text = document.getElementById('renameInput').value.trim().replace(/\s+/g, ' ');
+            if (text === comp.name) return;
+            // Κενό ή το αρχικό όνομα: γυρίζει στο κανονικό, που αλλάζει με τη γλώσσα
+            comp.label = text && text !== compData.name ? text : undefined;
+            comp.name = componentLabel(comp, compData);
+            document.querySelector('#' + comp.id + ' .placed-name').textContent = comp.name;
+            updateStats();
+            requestConnectionLines();
+            if (autoFit) fitView();
+            renderTrend();
+        }
+
+        // look: { label, icon }, για όσα έχουν δικό τους όνομα στο σχέδιο
         function addComponent(compData, x, y, forcedId, forcedTimerConfig, forcedPlcScript, forcedTarget, look) {
             let id;
             if (forcedId) {
@@ -6454,6 +6551,7 @@ END IF`);
 
             div.innerHTML = `
                 <button class="component-remove" onclick="event.stopPropagation(); removeComponent('${component.id}')">×</button>
+                <button type="button" class="component-rename" title="${tr('Rename', 'Μετονομασία')}" aria-label="${tr('Rename', 'Μετονομασία')}" onclick="event.stopPropagation(); openRenameModal('${component.id}')">✎</button>
                 <div class="placed-icon">${escapeHtml(component.icon)}</div>
                 <div class="placed-name">${escapeHtml(component.name)}</div>
                 <div class="placed-value">${component.value}${component.unit}</div>
@@ -6604,7 +6702,7 @@ END IF`);
             if (MOMENTARY_COMPONENT_IDS.includes(component.componentId)) {
                 const press = function(e, releaseEvents) {
                     if (!simulationRunning) return;
-                    if (e.target.classList.contains('component-remove')) return;
+                    if (e.target.closest('.component-remove, .component-rename')) return;
                     flashComponent(component.id);
                     setButtonHeld(component.id, true);
                     fireEvent(component.id, 'pressed', true);
@@ -6701,7 +6799,7 @@ END IF`);
             }
 
             function dragMouseDown(e) {
-                if (e.target.classList.contains('component-remove')) return;
+                if (e.target.closest('.component-remove, .component-rename')) return;
 
                 e.preventDefault();
                 beginDrag(e.clientX, e.clientY);
@@ -6723,7 +6821,7 @@ END IF`);
             // ---- Touch equivalents (mousedown/mousemove/mouseup never fire from
             // touch gestures) — same beginDrag()/moveTo() core as above. ----
             function dragTouchStart(e) {
-                if (e.target.classList.contains('component-remove')) return;
+                if (e.target.closest('.component-remove, .component-rename')) return;
                 if (e.touches.length !== 1) return; // ignore multi-touch gestures
 
                 // Already calls preventDefault() immediately/unconditionally
@@ -7500,7 +7598,7 @@ END IF`);
                 scale: 2,
                 width,
                 height,
-                ignoreElements: el => el.classList.contains('component-remove') || el.classList.contains('canvas-placeholder') ||
+                ignoreElements: el => el.classList.contains('component-remove') || el.classList.contains('component-rename') || el.classList.contains('canvas-placeholder') ||
                     el.classList.contains('connection-pulse') || el.classList.contains('connection-hit') ||
                     (forPaper && ['plc-settings-panel', 'plc-settings-toggle', 'timer-settings-toggle', 'sim-slider-wrap'].some(c => el.classList.contains(c))),
                 onclone: doc => {
@@ -9727,6 +9825,21 @@ END IF`);
     <div class="component-info-popup" id="componentInfoPopup"></div>
 
     <!-- Αίτημα για περισσότερο χώρο -->
+    <div class="modal" id="renameModal">
+        <form class="modal-content" onsubmit="saveRename(event)">
+            <button type="button" class="modal-close" onclick="closeModal('renameModal')">×</button>
+            <h2 id="renameTitle"></h2>
+            <div class="form-group">
+                <label id="renameLabel" for="renameInput"></label>
+                <input type="text" id="renameInput" maxlength="40" autocomplete="off">
+            </div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-dark" id="renameCancel" onclick="closeModal('renameModal')"></button>
+                <button type="submit" class="btn btn-cyan" id="renameSave"></button>
+            </div>
+        </form>
+    </div>
+
     <div class="modal" id="spaceModal">
         <div class="modal-content">
             <button class="modal-close" onclick="closeModal('spaceModal')">×</button>
