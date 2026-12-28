@@ -612,6 +612,13 @@
             font-size: 13px;
             color: #94a3b8;
         }
+        .zoom-controls button:disabled {
+            opacity: 0.35;
+            cursor: default;
+        }
+        #redoBtn {
+            margin-right: 6px;
+        }
         #trendBtn {
             margin-right: 6px;
             font-size: 13px;
@@ -2245,11 +2252,15 @@
             .workspace-panel .panel-header .panel-icon {
                 display: none;
             }
-            #trendBtnText {
-                display: none;
+            .zoom-controls {
+                width: 100%;
             }
+            #trendBtn {
+                margin-right: auto;
+            }
+            #trendBtnText,
             .workspace-panel .panel-title {
-                font-size: 15px;
+                display: none;
             }
             .canvas-container {
                 flex: none;
@@ -2257,6 +2268,16 @@
             }
             .connect-btn-container .btn {
                 width: auto;
+            }
+        }
+
+        @media (max-width: 360px) {
+            .zoom-controls button {
+                min-width: 28px;
+                padding: 0 5px;
+            }
+            #zoomLevel {
+                min-width: 44px;
             }
         }
     </style>
@@ -2380,6 +2401,8 @@
                     <h2 class="panel-title" id="workspaceTitle">Workspace</h2>
                     <div class="zoom-controls">
                         <button type="button" id="trendBtn" onclick="toggleTrend()" aria-pressed="false">📈 <span id="trendBtnText"></span></button>
+                        <button type="button" id="undoBtn" onclick="undoRedo(-1)" disabled>↶</button>
+                        <button type="button" id="redoBtn" onclick="undoRedo(1)" disabled>↷</button>
                         <button type="button" id="zoomOutBtn" onclick="zoomBy(1 / 1.2)">−</button>
                         <button type="button" id="zoomLevel" onclick="setZoom(1)">100%</button>
                         <button type="button" id="zoomInBtn" onclick="zoomBy(1.2)">+</button>
@@ -5256,6 +5279,7 @@
             initZoomGestures();
             initTrend();
             restoreDraft();
+            initUndo();
             if (linesObserver) linesObserver.observe(document.getElementById('canvas'));
             checkBackendStatus(); // Initial check
             setInterval(checkBackendStatus, 30000); // Check every 30 seconds
@@ -5760,7 +5784,8 @@
             document.getElementById('trendWindow').innerHTML = TREND_WINDOWS.map(n =>
                 `<option value="${n}">${n === 0 ? tr('All', 'Όλα') : n < 60 ? n + ' s' : n / 60 + ' min'}</option>`).join('');
             document.getElementById('trendWindow').value = trendWindowSec;
-            [['trendBtn', 'Trend', 'Γράφημα τιμών'], ['trendCsvBtn', 'Download the values for Excel', 'Κατέβασμα των τιμών για Excel'], ['trendWindow', 'Time shown', 'Χρόνος που φαίνεται'],
+            [['undoBtn', 'Undo (Ctrl+Z)', 'Αναίρεση (Ctrl+Z)'], ['redoBtn', 'Redo (Ctrl+Y)', 'Επαναφορά (Ctrl+Y)'],
+             ['trendBtn', 'Trend', 'Γράφημα τιμών'], ['trendCsvBtn', 'Download the values for Excel', 'Κατέβασμα των τιμών για Excel'], ['trendWindow', 'Time shown', 'Χρόνος που φαίνεται'],
              ['zoomOutBtn', 'Zoom out', 'Σμίκρυνση'], ['zoomInBtn', 'Zoom in', 'Μεγέθυνση'],
              ['zoomLevel', 'Reset to 100%', 'Επαναφορά στο 100%'], ['zoomFitBtn', 'Fit everything', 'Να χωρέσουν όλα']].forEach(([id, en, gr]) => {
                 const btn = document.getElementById(id);
@@ -7486,6 +7511,8 @@ END IF`);
         // (σενάριο, φόρτωση έργου) να μη συνεχίσει πάνω στα παλιά.
         async function clearCanvas(message) {
             if (placedComponents.length === 0) {
+                rememberChange();
+                workspaceDoc = Math.max(...Object.keys(workspaceDocs)) + 1;
                 currentProjectId = null;
                 currentProjectInfo = null;
                 return true;
@@ -7493,6 +7520,8 @@ END IF`);
 
             if (!(await customConfirm(message || tr('Clear all components?', 'Καθαρισμός όλων των εξαρτημάτων;')))) return false;
 
+            rememberChange();
+            workspaceDoc = Math.max(...Object.keys(workspaceDocs)) + 1;
             currentProjectId = null;
             currentProjectInfo = null;
             placedComponents = [];
@@ -8636,6 +8665,7 @@ END IF`);
             document.getElementById('connectionsCount').textContent = connections.length;
             renderTrendPicker();
             if (!simulationRunning) renderTrend();
+            if (undoIndex >= 0) scheduleRemember();
             requestConnectionLines();
             // Every call site that mutates placedComponents/connections already
             // calls updateStats() right after, so hooking the connections-list
@@ -8791,7 +8821,7 @@ END IF`);
             // clearCanvas() is async (custom confirm modal) — await so the
             // "logged out" message still only appears once the clear has
             // actually been resolved, same ordering as before.
-            await clearCanvas();
+            if (await clearCanvas()) forgetChanges(); // ο επόμενος να μη βρει το σχέδιο με αναίρεση
 
             showAlert(currentLang === 'en' ? 'Logged out successfully' : 'Αποσυνδεθήκατε επιτυχώς', 'info');
         }
@@ -8985,6 +9015,87 @@ END IF`);
             } catch (e) {
                 console.error('Draft restore error:', e);
             }
+        }
+
+        // ==================== UNDO ====================
+        // Κάθε κίνηση του χρήστη αφήνει ένα στιγμιότυπο του σχεδίου, αν κάτι άλλαξε.
+        const UNDO_MAX = 50;
+        let undoStack = [];
+        let undoIndex = -1;
+        let undoTimer = null;
+        let workspaceDoc = 0;        // αλλάζει όταν ανοίγει άλλο σχέδιο
+        const workspaceDocs = {};    // ποιο αποθηκευμένο έργο ήταν το καθένα
+
+        function rememberChange() {
+            clearTimeout(undoTimer);
+            workspaceDocs[workspaceDoc] = { id: currentProjectId, info: currentProjectInfo };
+            const now = serializeWorkspace();
+            const data = JSON.stringify({ components: now.components, connections: now.connections });
+            if (undoIndex >= 0 && undoStack[undoIndex].data === data) return;
+            undoStack.length = undoIndex + 1;
+            undoStack.push({ data, doc: workspaceDoc });
+            if (undoStack.length > UNDO_MAX) undoStack.shift();
+            undoIndex = undoStack.length - 1;
+            updateUndoButtons();
+        }
+
+        function scheduleRemember() {
+            clearTimeout(undoTimer);
+            undoTimer = setTimeout(rememberChange, 0);
+        }
+
+        function forgetChanges() {
+            undoStack = [];
+            undoIndex = -1;
+            rememberChange();
+            updateUndoButtons();
+        }
+
+        function updateUndoButtons() {
+            document.getElementById('undoBtn').disabled = undoIndex <= 0;
+            document.getElementById('redoBtn').disabled = undoIndex >= undoStack.length - 1;
+        }
+
+        function undoRedo(step) {
+            rememberChange();
+            const entry = undoStack[undoIndex + step];
+            if (!entry) return;
+            undoIndex += step;
+
+            if (simulationRunning) toggleSimulation();
+            const data = JSON.parse(entry.data);
+            placedComponents.slice().forEach(c => removeComponent(c.id));
+            data.components.forEach(function(comp) {
+                const compData = componentTypes[currentLang].find(c => c.id === comp.componentId);
+                if (compData) addComponent(compData, comp.x, comp.y, comp.id, comp.timerConfig, comp.plcScript, comp.target);
+            });
+            connections = data.connections;
+
+            if (entry.doc !== workspaceDoc) {
+                workspaceDoc = entry.doc;
+                currentProjectId = authToken ? workspaceDocs[workspaceDoc].id : null;
+                currentProjectInfo = authToken ? workspaceDocs[workspaceDoc].info : null;
+            }
+
+            updateStats();
+            updateConnectButtonState();
+            updateStatusMessage();
+            if (autoFit) fitView();
+            updateUndoButtons();
+        }
+
+        function initUndo() {
+            forgetChanges();
+            ['pointerup', 'touchend', 'click', 'change', 'drop'].forEach(ev => document.addEventListener(ev, scheduleRemember, true));
+            document.addEventListener('keydown', function(e) {
+                // e.code, γιατί με ελληνικό πληκτρολόγιο το e.key είναι «ζ»
+                if (!(e.ctrlKey || e.metaKey) || e.altKey || (e.code !== 'KeyZ' && e.code !== 'KeyY')) return;
+                // Μέσα σε κείμενο ισχύει η αναίρεση του browser
+                if (e.target.matches('textarea, input:not([type="range"]):not([type="checkbox"])')) return;
+                if (document.querySelector('.modal.active')) return;
+                e.preventDefault();
+                undoRedo(e.code === 'KeyY' || e.shiftKey ? 1 : -1);
+            });
         }
 
         let replaceResolve = null;
