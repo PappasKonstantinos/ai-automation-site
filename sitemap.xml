@@ -5,31 +5,45 @@
     <xhtml:link rel="alternate" hreflang="el" href="https://www.ai-automation.gr/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://www.ai-automation.gr/en"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://www.ai-automation.gr/en"/>
-    <lastmod>2026-12-26</lastmod>
+    <lastmod>2026-12-28</lastmod>
   </url>
   <url>
     <loc>https://www.ai-automation.gr/en</loc>
     <xhtml:link rel="alternate" hreflang="el" href="https://www.ai-automation.gr/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://www.ai-automation.gr/en"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://www.ai-automation.gr/en"/>
-    <lastmod>2026-12-26</lastmod>
+    <lastmod>2026-12-28</lastmod>
   </url>
   <url>
     <loc>https://www.ai-automation.gr/erga</loc>
     <xhtml:link rel="alternate" hreflang="el" href="https://www.ai-automation.gr/erga"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://www.ai-automation.gr/en/projects"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://www.ai-automation.gr/en/projects"/>
-    <lastmod>2026-12-26</lastmod>
+    <lastmod>2026-12-28</lastmod>
   </url>
   <url>
     <loc>https://www.ai-automation.gr/en/projects</loc>
     <xhtml:link rel="alternate" hreflang="el" href="https://www.ai-automation.gr/erga"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://www.ai-automation.gr/en/projects"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://www.ai-automation.gr/en/projects"/>
-    <lastmod>2026-12-26</lastmod>
+    <lastmod>2026-12-28</lastmod>
   </url>
   <url>
     <loc>https://www.ai-automation.gr/iot-simulator</loc>
-    <lastmod>2026-12-26</lastmod>
+    <lastmod>2026-12-28</lastmod>
+  </url>
+  <url>
+    <loc>https://www.ai-automation.gr/aporrito</loc>
+    <xhtml:link rel="alternate" hreflang="el" href="https://www.ai-automation.gr/aporrito"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.ai-automation.gr/en/privacy"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.ai-automation.gr/en/privacy"/>
+    <lastmod>2026-12-28</lastmod>
+  </url>
+  <url>
+    <loc>https://www.ai-automation.gr/en/privacy</loc>
+    <xhtml:link rel="alternate" hreflang="el" href="https://www.ai-automation.gr/aporrito"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.ai-automation.gr/en/privacy"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.ai-automation.gr/en/privacy"/>
+    <lastmod>2026-12-28</lastmod>
   </url>
 </urlset>

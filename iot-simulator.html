@@ -576,6 +576,65 @@
             color: #94a3b8;
         }
 
+        .wake-banner {
+            display: none;
+            position: fixed;
+            left: 50%;
+            bottom: 24px;
+            transform: translateX(-50%);
+            z-index: 1200;
+            width: max-content;
+            max-width: calc(100vw - 32px);
+            padding: 12px 20px;
+            border: 1px solid #f59e0b;
+            border-radius: 10px;
+            background: #1e293b;
+            color: #fbbf24;
+            font-size: 14px;
+            font-weight: 600;
+        }
+        .wake-banner.active {
+            display: block;
+        }
+
+        .privacy-line {
+            margin-top: 18px;
+            font-size: 13px;
+            color: #94a3b8;
+        }
+        .privacy-line a {
+            color: #67e8f9;
+        }
+        .account-line {
+            margin-bottom: 6px;
+            color: #e2e8f0;
+            overflow-wrap: anywhere;
+        }
+        .account-check {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin: 16px 0;
+            font-size: 14px;
+            cursor: pointer;
+        }
+        .account-delete {
+            margin-top: 22px;
+            padding-top: 18px;
+            border-top: 1px solid rgba(239, 68, 68, 0.35);
+        }
+        .account-delete p {
+            margin-bottom: 12px;
+            font-size: 14px;
+            line-height: 1.5;
+            color: #cbd5e1;
+        }
+        .user-actions button.danger {
+            border-color: rgba(239, 68, 68, 0.45);
+            background: rgba(239, 68, 68, 0.1);
+            color: #fca5a5;
+        }
+
         /* Ανοίγουν πάνω από άλλα παράθυρα */
         #confirmModal,
         #replaceModal,
@@ -663,6 +722,9 @@
         @media (max-width: 600px) {
             .user-row {
                 grid-template-columns: 1fr;
+            }
+            .user-actions {
+                flex-wrap: wrap;
             }
         }
 
@@ -2156,6 +2218,10 @@
                         <span>⚙️</span>
                         <span id="adminSettingsText">Settings</span>
                     </button>
+                    <button class="btn btn-dark" id="accountBtn" onclick="openAccountModal()">
+                        <span>👤</span>
+                        <span id="accountBtnText">Account</span>
+                    </button>
                     <button class="btn btn-dark" onclick="logout()">
                         <span id="logoutText">Logout</span>
                     </button>
@@ -2396,6 +2462,7 @@
             </div>
 
             <div id="authAlert" style="margin-top: 15px;"></div>
+            <p class="privacy-line"><span class="privacy-text"></span> <a class="privacy-link" href="/aporrito" target="_blank" rel="noopener"></a></p>
         </div>
     </div>
 
@@ -2706,6 +2773,7 @@
             'Too many attempts. Try again later.': 'Πολλές προσπάθειες. Δοκιμάστε ξανά αργότερα.',
             'Project limit reached': 'Έχετε φτάσει το όριο των έργων σας.',
             'Confirm your email first': 'Επιβεβαιώστε πρώτα το email σας.',
+            'Wrong password': 'Λάθος κωδικός.',
             'Invalid or expired link': 'Ο σύνδεσμος δεν ισχύει ή έληξε.',
             'The email could not be sent. Try again later.': 'Το email δεν στάλθηκε. Δοκιμάστε ξανά αργότερα.',
             'Your request is already waiting for an answer': 'Το αίτημά σας περιμένει ήδη απάντηση.',
@@ -5234,6 +5302,60 @@
             }
         }
 
+        // ---- Ο λογαριασμός μου ----
+        function showAccountAlert(text, type) {
+            document.getElementById('accountAlert').innerHTML = `<div class="alert alert-${type}">${text}</div>`;
+        }
+
+        function openAccountModal() {
+            document.getElementById('accountName').textContent = currentUser.full_name;
+            document.getElementById('accountEmail').textContent = currentUser.email;
+            document.getElementById('accountNews').checked = !!currentUser.newsletter_subscribed;
+            document.getElementById('accountPassword').value = '';
+            document.getElementById('accountAlert').innerHTML = '';
+            document.getElementById('accountModal').classList.add('active');
+        }
+
+        async function updateNewsletter(on) {
+            try {
+                const result = await api('/me', 'PATCH', { newsletter_subscribed: on });
+                if (!result) { closeModal('accountModal'); return; }
+                if (result.ok) {
+                    currentUser = result.data;
+                    localStorage.setItem('iot_user', JSON.stringify(currentUser));
+                    showAccountAlert(tr('Saved.', 'Αποθηκεύτηκε.'), 'success');
+                    return;
+                }
+                showAccountAlert(apiErrorText(result.data, connectionErrorText()), 'error');
+            } catch (e) {
+                showAccountAlert(connectionErrorText(), 'error');
+            }
+            document.getElementById('accountNews').checked = !on;
+        }
+
+        async function deleteAccount() {
+            const password = document.getElementById('accountPassword').value;
+            if (!password) {
+                showAccountAlert(tr('Enter your password first.', 'Γράψε πρώτα τον κωδικό σου.'), 'error');
+                return;
+            }
+            if (!(await customConfirm(tr('Delete your account and all your projects? This cannot be undone.', 'Διαγραφή του λογαριασμού και όλων των έργων σου; Δεν αναιρείται.')))) return;
+            try {
+                const result = await api('/me', 'DELETE', { password });
+                if (!result) { closeModal('accountModal'); return; }
+                if (!result.ok) { showAccountAlert(apiErrorText(result.data, connectionErrorText()), 'error'); return; }
+                localStorage.removeItem('iot_token');
+                localStorage.removeItem('iot_user');
+                currentProjectId = null;
+                currentProjectInfo = null;
+                updateUIForLoggedOut();
+                closeModal('accountModal');
+                showNotice(tr('Your account and your projects were deleted.', 'Ο λογαριασμός και τα έργα σου διαγράφηκαν.'));
+            } catch (e) {
+                showAccountAlert(connectionErrorText(), 'error');
+            }
+        }
+
         // ---- Χρήστες (admin) ----
         let adminUsers = [];
 
@@ -5280,6 +5402,7 @@
                         <input type="number" min="0" max="1000" value="${u.project_limit}" id="limit-${u.id}" aria-label="${tr('Project limit', 'Όριο έργων')}">
                         <button type="button" onclick="updateUser(${u.id}, { project_limit: parseInt(document.getElementById('limit-${u.id}').value, 10) })">${tr('Save', 'Αποθήκευση')}</button>
                         <button type="button" onclick="toggleUser(${u.id})">${u.is_active ? tr('Close', 'Κλείσιμο') : tr('Open', 'Άνοιγμα')}</button>
+                        <button type="button" class="danger" onclick="deleteUser(${u.id})">${tr('Delete', 'Διαγραφή')}</button>
                     </div>`}
                     ${u.request ? `<div class="user-request">${escapeHtml(u.request.message)}
                         <button type="button" onclick="updateUser(${u.id}, { close_request: true })">${tr('Dismiss without a change', 'Κλείσιμο αιτήματος χωρίς αλλαγή')}</button></div>` : ''}
@@ -5292,18 +5415,25 @@
             updateUser(id, { is_active: !user.is_active });
         }
 
+        async function deleteUser(id) {
+            const user = adminUsers.find(u => u.id === id);
+            if (!(await customConfirm(tr(`Delete ${user.email} and ${user.project_count} projects? This cannot be undone.`, `Διαγραφή του ${user.email} μαζί με ${user.project_count} έργα; Δεν αναιρείται.`)))) return;
+            updateUser(id);
+        }
+
+        // Χωρίς changes: διαγραφή
         async function updateUser(id, changes) {
             const box = document.getElementById('usersAlert');
             const show = (text, type) => { box.innerHTML = `<div class="alert alert-${type}">${text}</div>`; };
-            if ('project_limit' in changes && !(changes.project_limit >= 0 && changes.project_limit <= 1000)) {
+            if (changes && 'project_limit' in changes && !(changes.project_limit >= 0 && changes.project_limit <= 1000)) {
                 show(tr('The limit is a number from 0 to 1000.', 'Το όριο είναι αριθμός από 0 έως 1000.'), 'error');
                 return;
             }
             try {
-                const result = await api('/admin/users/' + id, 'PATCH', changes);
+                const result = await api('/admin/users/' + id, changes ? 'PATCH' : 'DELETE', changes);
                 if (!result) { closeModal('usersModal'); return; }
                 if (!result.ok) { show(apiErrorText(result.data, connectionErrorText()), 'error'); return; }
-                show(tr('Saved.', 'Αποθηκεύτηκε.'), 'success');
+                show(changes ? tr('Saved.', 'Αποθηκεύτηκε.') : tr('Deleted.', 'Διαγράφηκε.'), 'success');
                 if (await refreshUsersBadge()) renderUsers();
             } catch (e) {
                 show(connectionErrorText(), 'error');
@@ -5324,6 +5454,7 @@
                 adminBtn.style.display = currentUser.is_admin ? 'flex' : 'none';
             }
             document.getElementById('adminUsersBtn').style.display = currentUser.is_admin ? 'flex' : 'none';
+            document.getElementById('accountBtn').style.display = currentUser.is_admin ? 'none' : 'flex';
             
             updateStatusMessage();
         }
@@ -5367,62 +5498,77 @@
         }
 
         // ==================== BACKEND STATUS CHECK ====================
-        async function checkBackendStatus() {
-            const statusLed = document.getElementById('statusLed');
+        // Ο server κοιμάται όταν δεν τον χρησιμοποιεί κανείς και θέλει έως ένα
+        // λεπτό για να ξυπνήσει. Μέχρι τότε δεν είναι βλάβη, άρα δεν δείχνουμε κόκκινο.
+        const WAKE_LIMIT_MS = 90000;
+        let backendState = 'checking';
+        let wakingSince = null;
+        let statusCheckRunning = false;
+
+        function renderBackendStatus() {
+            const views = {
+                checking: ['checking', 'CHECKING', 'ΕΛΕΓΧΟΣ', 'Checking the server', 'Έλεγχος του server'],
+                waking: ['checking', 'WAKING UP', 'ΞΥΠΝΑΕΙ', 'The server is waking up. It takes up to a minute. You can design in the meantime.', 'Ο server ξυπνάει. Παίρνει έως ένα λεπτό. Στο μεταξύ μπορείς να σχεδιάζεις.'],
+                online: ['online', 'ONLINE', 'ΣΥΝΔΕΔΕΜΕΝΟ', 'The server is online and ready', 'Ο server είναι έτοιμος'],
+                noNetwork: ['offline', 'NO INTERNET', 'ΧΩΡΙΣ INTERNET', 'You have no internet connection. Designing works, saving does not.', 'Δεν έχεις σύνδεση στο internet. Ο σχεδιασμός δουλεύει, η αποθήκευση όχι.'],
+                offline: ['offline', 'OFFLINE', 'ΕΚΤΟΣ ΛΕΙΤΟΥΡΓΙΑΣ', 'The server does not answer. Designing works, saving does not.', 'Ο server δεν απαντά. Ο σχεδιασμός δουλεύει, η αποθήκευση όχι.']
+            };
+            const view = views[backendState];
+            document.getElementById('statusLed').className = 'status-led ' + view[0];
             const statusText = document.getElementById('statusText');
-            const statusIndicator = document.getElementById('statusIndicator');
-            
-            // Set to checking state
-            statusLed.className = 'status-led checking';
-            statusText.className = 'status-text checking';
-            statusText.textContent = currentLang === 'en' ? 'CHECKING' : 'ΕΛΕΓΧΟΣ';
-            statusIndicator.title = currentLang === 'en' ? 'Checking backend status...' : 'Έλεγχος κατάστασης backend...';
-            
-            try {
-                const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), 5000); // 5 second timeout
-                
-                const response = await fetch(`${API_URL}/health`, {
-                    method: 'GET',
-                    signal: controller.signal
-                });
-                
-                clearTimeout(timeoutId);
-                
-                if (response.ok) {
-                    // Backend is online
-                    statusLed.className = 'status-led online';
-                    statusText.className = 'status-text online';
-                    statusText.textContent = currentLang === 'en' ? 'ONLINE' : 'ΣΥΝΔΕΔΕΜΕΝΟ';
-                    statusIndicator.title = currentLang === 'en' ? 
-                        'Backend API is online and ready' : 
-                        'Το Backend API είναι online και έτοιμο';
-                } else {
-                    // Backend responded but with error
-                    statusLed.className = 'status-led offline';
-                    statusText.className = 'status-text offline';
-                    statusText.textContent = currentLang === 'en' ? 'ERROR' : 'ΣΦΑΛΜΑ';
-                    statusIndicator.title = currentLang === 'en' ? 
-                        `Backend API error: ${response.status}` : 
-                        `Σφάλμα Backend API: ${response.status}`;
-                }
-            } catch (error) {
-                // Backend is offline or timeout
-                statusLed.className = 'status-led offline';
-                statusText.className = 'status-text offline';
-                statusText.textContent = currentLang === 'en' ? 'OFFLINE' : 'ΕΚΤΟΣ ΛΕΙΤΟΥΡΓΙΑΣ';
-                
-                if (error.name === 'AbortError') {
-                    statusIndicator.title = currentLang === 'en' ? 
-                        'Backend API timeout - Server may be sleeping (Render free tier). It will wake up in 30-60 seconds.' : 
-                        'Timeout Backend API - Ο server μπορεί να κοιμάται (Render free tier). Θα ξυπνήσει σε 30-60 δευτερόλεπτα.';
-                } else {
-                    statusIndicator.title = currentLang === 'en' ? 
-                        'Backend API is offline or unreachable' : 
-                        'Το Backend API είναι εκτός λειτουργίας ή μη προσβάσιμο';
-                }
-            }
+            statusText.className = 'status-text ' + view[0];
+            statusText.textContent = tr(view[1], view[2]);
+            document.getElementById('statusIndicator').title = tr(view[3], view[4]);
         }
+
+        async function checkBackendStatus() {
+            if (statusCheckRunning) return;
+            statusCheckRunning = true;
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 5000);
+            let ok = false;
+            try {
+                ok = (await fetch(`${API_URL}/health`, { signal: controller.signal })).ok;
+            } catch (error) {} // κοιμάται ή δεν υπάρχει δίκτυο
+            clearTimeout(timeoutId);
+            statusCheckRunning = false;
+
+            if (ok) {
+                backendState = 'online';
+                wakingSince = null;
+            } else if (!navigator.onLine) {
+                backendState = 'noNetwork';
+                wakingSince = null;
+            } else {
+                if (!wakingSince) wakingSince = Date.now();
+                backendState = Date.now() - wakingSince < WAKE_LIMIT_MS ? 'waking' : 'offline';
+                if (backendState === 'waking') setTimeout(checkBackendStatus, 3000);
+            }
+            renderBackendStatus();
+        }
+
+        // Σύνδεση ή αποθήκευση που περιμένει τον server: πες το, αλλιώς
+        // μοιάζει ότι το κουμπί δεν έκανε τίποτα.
+        const plainFetch = window.fetch.bind(window);
+        let waitingCalls = 0;
+        window.fetch = async function(resource, options) {
+            const url = String(resource && resource.url || resource);
+            if (!url.startsWith(API_URL) || url.endsWith('/health')) return plainFetch(resource, options);
+            let shown = false;
+            const timer = setTimeout(function() {
+                shown = true;
+                waitingCalls++;
+                const banner = document.getElementById('wakeBanner');
+                banner.textContent = tr('The server is waking up. This can take up to a minute.', 'Ο server ξυπνάει. Μπορεί να πάρει έως ένα λεπτό.');
+                banner.classList.add('active');
+            }, 3000);
+            try {
+                return await plainFetch(resource, options);
+            } finally {
+                clearTimeout(timer);
+                if (shown && --waitingCalls === 0) document.getElementById('wakeBanner').classList.remove('active');
+            }
+        };
 
         // ==================== MOBILE PANEL DRAWERS ====================
         // Only meaningful ≤1200px (see the matching @media block in <style>);
@@ -5490,8 +5636,7 @@
             
             renderConnectionsList();
 
-            // Update backend status text
-            checkBackendStatus();
+            renderBackendStatus();
         }
 
         function applyTranslations() {
@@ -5513,6 +5658,17 @@
             document.getElementById('thermostatModeLabel').textContent = tr('Connect by', 'Σύνδεση με');
             document.querySelector('#thermostatMode [value="limits"]').textContent = tr('Temperature limits', 'Όρια θερμοκρασίας');
             document.querySelector('#thermostatMode [value="target"]').textContent = tr('Target reached', 'Επίτευξη στόχου');
+            document.querySelectorAll('.privacy-text').forEach(el => { el.textContent = tr('We keep your name, email and projects.', 'Κρατάμε το όνομα, το email και τα έργα σου.'); });
+            document.querySelectorAll('.privacy-link').forEach(el => {
+                el.textContent = tr('Privacy', 'Απόρρητο');
+                el.href = tr('/en/privacy', '/aporrito');
+            });
+            document.getElementById('accountBtnText').textContent = tr('Account', 'Λογαριασμός');
+            document.getElementById('accountTitle').textContent = tr('My account', 'Ο λογαριασμός μου');
+            document.getElementById('accountNewsText').textContent = t.newsletterLabel;
+            document.getElementById('accountDeleteInfo').textContent = tr('Deleting the account removes your name, email and all your projects from the server. It cannot be undone.', 'Η διαγραφή σβήνει από τον server το όνομα, το email και όλα τα έργα σου. Δεν αναιρείται.');
+            document.getElementById('accountPasswordLabel').textContent = tr('Your password', 'Ο κωδικός σου');
+            document.getElementById('accountDeleteBtn').textContent = tr('Delete my account', 'Διαγραφή λογαριασμού');
             document.getElementById('spaceTitle').textContent = tr('Ask for more space', 'Περισσότερος χώρος');
             document.getElementById('spaceLabel').textContent = tr('How many projects do you need, and for what?', 'Πόσα έργα χρειάζεσαι και για ποιον λόγο;');
             document.getElementById('spaceSend').textContent = tr('Send request', 'Αποστολή αιτήματος');
@@ -8853,6 +9009,32 @@ END IF`);
                 <button class="btn btn-cyan" onclick="sendSpaceRequest()"><span id="spaceSend"></span></button>
             </div>
             <div id="spaceAlert" style="margin-top: 15px;"></div>
+        </div>
+    </div>
+
+    <div class="wake-banner" id="wakeBanner" role="status"></div>
+
+    <!-- Ο λογαριασμός μου -->
+    <div class="modal" id="accountModal">
+        <div class="modal-content">
+            <button class="modal-close" onclick="closeModal('accountModal')">×</button>
+            <h2 id="accountTitle"></h2>
+            <p class="account-line" id="accountName"></p>
+            <p class="account-line" id="accountEmail"></p>
+            <label class="account-check">
+                <input type="checkbox" id="accountNews" onchange="updateNewsletter(this.checked)">
+                <span id="accountNewsText"></span>
+            </label>
+            <div class="account-delete">
+                <p id="accountDeleteInfo"></p>
+                <div class="form-group">
+                    <label id="accountPasswordLabel" for="accountPassword"></label>
+                    <input type="password" id="accountPassword" autocomplete="current-password">
+                </div>
+                <button class="btn btn-pink" onclick="deleteAccount()"><span id="accountDeleteBtn"></span></button>
+            </div>
+            <div id="accountAlert" style="margin-top: 15px;"></div>
+            <p class="privacy-line"><a class="privacy-link" href="/aporrito" target="_blank" rel="noopener"></a></p>
         </div>
     </div>
 
