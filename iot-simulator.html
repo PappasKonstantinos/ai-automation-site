@@ -7390,7 +7390,9 @@ END IF`);
 
                 if (type === 'plc') {
                     const prefix = totals.plc > 1 ? name + ' ' : '';
-                    const pinTitle = pin => pin + (pinName(comp, pin) ? ' ' + pinName(comp, pin) : '');
+                    // Το όνομα του ακροδέκτη, αλλιώς ό,τι είναι συνδεδεμένο πάνω του
+                    const partners = pinPartners(comp.id);
+                    const pinTitle = pin => (pin + ' ' + (pinName(comp, pin) || (partners[pin] || []).join(', '))).trim();
                     ['IN1', 'IN2', 'IN3', 'IN4'].forEach(pin => add('.' + pin, prefix + pinTitle(pin), '', () => (state().plcInputs || {})[pin]));
                     ['OUT1', 'OUT2', 'OUT3', 'OUT4'].forEach(pin => add('.' + pin, prefix + pinTitle(pin), '', () => (state().plcOutputs || {})[pin]));
                     const ast = state().plcAst;
