@@ -537,6 +537,89 @@
             flex-direction: column;
         }
 
+        /* Γράφημα τιμών: μία λωρίδα ανά σήμα, κοινός χρόνος */
+        .trend-panel {
+            display: none;
+            margin-top: 12px;
+            padding: 10px 12px;
+            border: 1px solid rgba(6, 182, 212, 0.3);
+            border-radius: 10px;
+            background: #0f1923;
+        }
+        .trend-open .trend-panel {
+            display: block;
+        }
+        .trend-open .canvas-container {
+            min-height: 240px;
+        }
+        .trend-bar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 8px;
+        }
+        .trend-bar strong {
+            margin-right: auto;
+            font-size: 14px;
+            color: #e2e8f0;
+        }
+        .trend-bar button,
+        .trend-bar select {
+            height: 30px;
+            padding: 0 10px;
+            border: 1px solid rgba(6, 182, 212, 0.3);
+            border-radius: 6px;
+            background: #1e293b;
+            color: #67e8f9;
+            font: inherit;
+            font-size: 12px;
+            cursor: pointer;
+        }
+        .trend-signals {
+            display: none;
+            flex-wrap: wrap;
+            gap: 6px 16px;
+            max-height: 110px;
+            margin-bottom: 8px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+            overflow-y: auto;
+            font-size: 12px;
+            color: #cbd5e1;
+        }
+        .trend-signals.open {
+            display: flex;
+        }
+        .trend-signals label {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+        }
+        .trend-scroll {
+            max-height: 230px;
+            overflow-y: auto;
+        }
+        #trendCanvas {
+            display: block;
+            width: 100%;
+            touch-action: pan-y;
+            cursor: crosshair;
+        }
+        .trend-empty {
+            padding: 14px 0;
+            font-size: 13px;
+            color: #94a3b8;
+        }
+        #trendBtn {
+            margin-right: 6px;
+            font-size: 13px;
+        }
+        .zoom-controls button[aria-pressed="true"] {
+            background: rgba(6, 182, 212, 0.35);
+        }
+
         .thermostat-target {
             display: flex;
             align-items: center;
@@ -2022,6 +2105,7 @@
                 padding: 3mm;
             }
             #printSheet footer {
+                break-before: avoid;
                 margin-top: 6mm;
                 font-size: 9pt;
                 color: #475569;
@@ -2161,6 +2245,9 @@
             .workspace-panel .panel-header .panel-icon {
                 display: none;
             }
+            #trendBtnText {
+                display: none;
+            }
             .workspace-panel .panel-title {
                 font-size: 15px;
             }
@@ -2292,6 +2379,7 @@
                     <span class="panel-icon">💡</span>
                     <h2 class="panel-title" id="workspaceTitle">Workspace</h2>
                     <div class="zoom-controls">
+                        <button type="button" id="trendBtn" onclick="toggleTrend()" aria-pressed="false">📈 <span id="trendBtnText"></span></button>
                         <button type="button" id="zoomOutBtn" onclick="zoomBy(1 / 1.2)">−</button>
                         <button type="button" id="zoomLevel" onclick="setZoom(1)">100%</button>
                         <button type="button" id="zoomInBtn" onclick="zoomBy(1.2)">+</button>
@@ -2303,6 +2391,17 @@
                         <div class="canvas-placeholder-icon">🎯</div>
                         <div class="canvas-placeholder-text" id="placeholderText">Drag components here</div>
                     </div>
+                </div>
+                <div class="trend-panel" id="trendPanel">
+                    <div class="trend-bar">
+                        <strong id="trendTitle"></strong>
+                        <button type="button" id="trendPickBtn" onclick="toggleTrendPicker()"></button>
+                        <select id="trendWindow" onchange="setTrendWindow(this.value)"></select>
+                        <button type="button" id="trendCsvBtn" onclick="exportTrendCsv()">CSV</button>
+                    </div>
+                    <div class="trend-signals" id="trendSignals"></div>
+                    <div class="trend-empty" id="trendEmpty"></div>
+                    <div class="trend-scroll"><canvas id="trendCanvas" role="img"></canvas></div>
                 </div>
                 <div class="connect-btn-container" id="connectBtnContainer">
                     <button class="btn btn-connect" id="connectBtn" onclick="openConnectionModal()">
@@ -4544,11 +4643,14 @@
             placedComponents.forEach(function(comp) {
                 if (comp.componentId === 'plc') startPlcScan(comp.id);
             });
+            startTrend();
         }
 
         // Hides sliders and restores each covered component's normal
         // (non-simulation) display when the run stops.
         function stopEngineSimulation() {
+            stopTrend();
+
             // Stop every active per-sensor Auto-mode interval — otherwise
             // they'd keep firing (and leaking) after the simulation itself
             // has stopped, since setInterval doesn't know or care that
@@ -5152,6 +5254,7 @@
             renderComponents();
             updateStats();
             initZoomGestures();
+            initTrend();
             restoreDraft();
             if (linesObserver) linesObserver.observe(document.getElementById('canvas'));
             checkBackendStatus(); // Initial check
@@ -5633,6 +5736,8 @@
                     }
                 }
             });
+            renderTrendPicker();
+            renderTrend();
             
             renderConnectionsList();
 
@@ -5648,7 +5753,15 @@
             document.getElementById('replaceCancelBtn').textContent = tr('Cancel', 'Άκυρο');
             document.getElementById('projectName').placeholder = tr('My IoT Project', 'Το έργο μου');
             document.getElementById('projectDesc').placeholder = tr('Describe your IoT setup...', 'Λίγα λόγια για το έργο...');
-            [['zoomOutBtn', 'Zoom out', 'Σμίκρυνση'], ['zoomInBtn', 'Zoom in', 'Μεγέθυνση'],
+            document.getElementById('trendTitle').textContent = tr('Trend', 'Γράφημα');
+            document.getElementById('trendBtnText').textContent = tr('Trend', 'Γράφημα');
+            document.getElementById('trendPickBtn').textContent = tr('Signals', 'Σήματα');
+            document.getElementById('trendCanvas').setAttribute('aria-label', tr('Signal values over time', 'Τιμές των σημάτων στον χρόνο'));
+            document.getElementById('trendWindow').innerHTML = TREND_WINDOWS.map(n =>
+                `<option value="${n}">${n === 0 ? tr('All', 'Όλα') : n < 60 ? n + ' s' : n / 60 + ' min'}</option>`).join('');
+            document.getElementById('trendWindow').value = trendWindowSec;
+            [['trendBtn', 'Trend', 'Γράφημα τιμών'], ['trendCsvBtn', 'Download the values for Excel', 'Κατέβασμα των τιμών για Excel'], ['trendWindow', 'Time shown', 'Χρόνος που φαίνεται'],
+             ['zoomOutBtn', 'Zoom out', 'Σμίκρυνση'], ['zoomInBtn', 'Zoom in', 'Μεγέθυνση'],
              ['zoomLevel', 'Reset to 100%', 'Επαναφορά στο 100%'], ['zoomFitBtn', 'Fit everything', 'Να χωρέσουν όλα']].forEach(([id, en, gr]) => {
                 const btn = document.getElementById(id);
                 btn.title = tr(en, gr);
@@ -6343,6 +6456,7 @@ END IF`);
                     if (!simulationRunning) return;
                     if (e.target.classList.contains('component-remove')) return;
                     flashComponent(component.id);
+                    setButtonHeld(component.id, true);
                     fireEvent(component.id, 'pressed', true);
                     if (component.componentId === 'button') fireEvent(component.id, 'press', true);
 
@@ -6350,6 +6464,7 @@ END IF`);
                     // δάχτυλο ή το ποντίκι αφεθεί έξω από το μπουτόν.
                     const release = function() {
                         releaseEvents.forEach(ev => document.removeEventListener(ev, release, true));
+                        setButtonHeld(component.id, false);
                         fireEvent(component.id, 'released', false);
                     };
                     releaseEvents.forEach(ev => document.addEventListener(ev, release, true));
@@ -6863,6 +6978,364 @@ END IF`);
             })(start);
         }
 
+        // ==================== TREND ====================
+        const TREND_SAMPLE_MS = 100;
+        const TREND_MAX_SAMPLES = 6000; // 10 λεπτά
+        const TREND_MAX_SIGNALS = 8;
+        const TREND_WINDOWS = [30, 60, 300, 0]; // δευτερόλεπτα, 0 = όλα
+        let trendData = { times: [], values: {} };
+        let trendSelected = null; // null = αυτόματη επιλογή
+        let trendWindowSec = 60;
+        let trendHandle = null;
+        let trendStart = 0;
+        let trendCursor = null; // θέση του δείκτη πάνω στο γράφημα, σε px
+
+        function setButtonHeld(componentId, held) {
+            const state = componentRuntimeState[componentId] || (componentRuntimeState[componentId] = {});
+            state.held = held;
+        }
+
+        // Όλα τα σήματα του σχεδίου: { key, label, unit, read }
+        function trendSignals() {
+            const totals = {}, seen = {};
+            placedComponents.forEach(c => { totals[c.componentId] = (totals[c.componentId] || 0) + 1; });
+            const list = [];
+            placedComponents.forEach(function(comp) {
+                const type = comp.componentId;
+                seen[type] = (seen[type] || 0) + 1;
+                const name = comp.name + (totals[type] > 1 ? ' ' + seen[type] : '');
+                const state = () => componentRuntimeState[comp.id] || {};
+                const add = (suffix, label, unit, read) => list.push({ key: comp.id + suffix, label, unit, read, comp });
+
+                if (type === 'plc') {
+                    const prefix = totals.plc > 1 ? name + ' ' : '';
+                    ['IN1', 'IN2', 'IN3', 'IN4'].forEach(pin => add('.' + pin, prefix + pin, '', () => (state().plcInputs || {})[pin]));
+                    ['OUT1', 'OUT2', 'OUT3', 'OUT4'].forEach(pin => add('.' + pin, prefix + pin, '', () => (state().plcOutputs || {})[pin]));
+                    const ast = state().plcAst;
+                    if (!ast) return;
+                    const block = (n, field) => (((state().plcMem || {}).blocks || {})[n] || {})[field];
+                    Object.keys(ast.blocks).sort().forEach(n => n[0] === 'T'
+                        ? add('.' + n, prefix + n + '.ET', 's', () => block(n, 'et') || 0)
+                        : add('.' + n, prefix + n + '.CV', '', () => block(n, 'cv') || 0));
+                    ast.memories.forEach(n => add('.' + n, prefix + n, '', () => ((state().plcMem || {}).values || {})[n]));
+                } else if (SENSOR_SLIDER_CONFIG[type]) {
+                    add('', name, comp.unit, () => parseFloat(document.querySelector('#' + comp.id + ' .sim-slider').value));
+                } else if (type === 'display') {
+                    add('', name, '', () => typeof state().displayValue === 'string' ? undefined : state().displayValue);
+                } else if (MOMENTARY_COMPONENT_IDS.includes(type)) {
+                    add('', name, '', () => !!state().held);
+                } else if (type !== 'gateway') {
+                    add('', name, comp.unit, () => typeof state().level === 'number' ? state().level : !!state().on);
+                }
+            });
+            return list;
+        }
+
+        // Χωρίς επιλογή του χρήστη: ό,τι είναι συνδεδεμένο, πρώτα οι αισθητήρες,
+        // μετά οι έξοδοι του PLC. Όσα τα οδηγεί το PLC τα δείχνει ήδη το OUT τους.
+        function chosenTrendSignals(all) {
+            if (trendSelected) return all.filter(s => trendSelected.includes(s.key));
+            const wired = {};
+            connections.forEach(function(conn) {
+                const pins = linePins(conn);
+                wired[conn.source + (pins.from ? '.' + pins.from : '')] = true;
+                if (!pins.to && !pins.from) wired[conn.target] = true;
+            });
+            const picked = all.filter(s => wired[s.key]);
+            const rank = s => SENSOR_SLIDER_CONFIG[s.comp.componentId] ? 0 : s.comp.type === 'sensor' ? 1 : s.comp.componentId === 'plc' ? 2 : 1;
+            return picked.map((s, i) => [s, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).slice(0, 6).map(x => x[0]);
+        }
+
+        function clearTrend() {
+            trendData = { times: [], values: {} };
+            renderTrend();
+        }
+
+        function sampleTrend() {
+            const times = trendData.times, values = trendData.values;
+            times.push((performance.now() - trendStart) / 1000);
+            trendSignals().forEach(function(signal) {
+                const v = signal.read();
+                const column = values[signal.key] || (values[signal.key] = []);
+                while (column.length < times.length - 1) column.push(null); // μπήκε στη μέση
+                column.push(v === undefined ? null : v);
+            });
+            if (times.length > TREND_MAX_SAMPLES) {
+                times.shift();
+                Object.keys(values).forEach(k => values[k].shift());
+            }
+            renderTrend();
+        }
+
+        function startTrend() {
+            stopTrend();
+            trendCursor = null;
+            trendData = { times: [], values: {} };
+            trendStart = performance.now();
+            sampleTrend();
+            trendHandle = setInterval(sampleTrend, TREND_SAMPLE_MS);
+        }
+
+        function stopTrend() {
+            if (!trendHandle) return;
+            clearInterval(trendHandle);
+            trendHandle = null;
+        }
+
+        function trendIsOpen() {
+            return document.querySelector('.workspace-panel').classList.contains('trend-open');
+        }
+
+        function toggleTrend(open) {
+            const on = typeof open === 'boolean' ? open : !trendIsOpen();
+            document.querySelector('.workspace-panel').classList.toggle('trend-open', on);
+            document.getElementById('trendBtn').setAttribute('aria-pressed', on);
+            renderTrendPicker();
+            renderTrend();
+        }
+
+        function toggleTrendPicker() {
+            document.getElementById('trendSignals').classList.toggle('open');
+            renderTrendPicker();
+        }
+
+        function renderTrendPicker() {
+            const box = document.getElementById('trendSignals');
+            if (!box.classList.contains('open')) return;
+            const all = trendSignals();
+            const chosen = chosenTrendSignals(all).map(s => s.key);
+            box.innerHTML = all.map(s => `<label><input type="checkbox" value="${escapeHtml(s.key)}" ${chosen.includes(s.key) ? 'checked' : ''} onchange="pickTrendSignal(this)">${escapeHtml(s.label)}</label>`).join('') ||
+                tr('Add components first', 'Προσθέστε εξαρτήματα πρώτα');
+        }
+
+        function pickTrendSignal(box) {
+            const chosen = chosenTrendSignals(trendSignals()).map(s => s.key).filter(k => k !== box.value);
+            if (box.checked) {
+                if (chosen.length >= TREND_MAX_SIGNALS) {
+                    box.checked = false;
+                    showAlert(tr(`Up to ${TREND_MAX_SIGNALS} signals`, `Έως ${TREND_MAX_SIGNALS} σήματα`), 'warning');
+                    return;
+                }
+                chosen.push(box.value);
+            }
+            trendSelected = chosen;
+            renderTrend();
+        }
+
+        function setTrendWindow(value) {
+            trendWindowSec = Number(value);
+            renderTrend();
+        }
+
+        function trendClock(sec) {
+            return Math.floor(sec / 60) + ':' + String(Math.floor(sec % 60)).padStart(2, '0');
+        }
+
+        function trendValueText(v, unit) {
+            if (v === null || v === undefined) return '–';
+            if (typeof v === 'boolean') return v ? 'ON' : 'OFF';
+            return Math.round(v * 10) / 10 + (unit ? ' ' + unit : '');
+        }
+
+        // Δείκτης του τελευταίου δείγματος έως τη στιγμή t
+        function trendIndexAt(t) {
+            const times = trendData.times;
+            let lo = 0, hi = times.length - 1;
+            while (lo < hi) {
+                const mid = (lo + hi + 1) >> 1;
+                if (times[mid] <= t) lo = mid; else hi = mid - 1;
+            }
+            return lo;
+        }
+
+        const TREND_DARK = { back: '#0f1923', text: '#e2e8f0', soft: '#94a3b8', grid: '#243244', analog: '#3987e5', digital: '#10b981', fill: 'rgba(16, 185, 129, 0.25)', cursor: '#e2e8f0' };
+        const TREND_PAPER = { back: '#ffffff', text: '#111111', soft: '#475569', grid: '#cbd5e1', analog: '#2a78d6', digital: '#047857', fill: 'rgba(4, 120, 87, 0.18)', cursor: '#111111' };
+
+        function drawTrend(canvas, width, theme, cursorX) {
+            const signals = chosenTrendSignals(trendSignals()).filter(s => trendData.values[s.key]);
+            const times = trendData.times;
+            const lanes = signals.map(function(s) {
+                const column = trendData.values[s.key];
+                return { s, column, analog: column.some(v => typeof v === 'number') };
+            });
+            const AXIS = 22, GAP = 8;
+            const height = lanes.reduce((h, l) => h + (l.analog ? 58 : 26) + GAP, 0) + AXIS;
+            const ratio = theme === TREND_PAPER ? 2 : (window.devicePixelRatio || 1);
+            canvas.width = Math.round(width * ratio);
+            canvas.height = Math.round(height * ratio);
+            canvas.style.height = height + 'px';
+            const g = canvas.getContext('2d');
+            g.scale(ratio, ratio);
+            g.fillStyle = theme.back;
+            g.fillRect(0, 0, width, height);
+            if (!lanes.length || !times.length) return false;
+
+            const FONT = 'Inter, "Segoe UI", sans-serif';
+            // Όσο πλάτος θέλουν τα ονόματα, χωρίς να φάνε το γράφημα
+            g.font = '12px ' + FONT;
+            const wanted = Math.max(...lanes.map(l => g.measureText(l.s.label).width + (l.analog ? 0 : 44)));
+            const left = Math.round(Math.min(Math.max(90, wanted + 14), width < 480 ? 124 : 230)), right = width - 40;
+            const fitText = function(text, room) {
+                if (g.measureText(text).width <= room) return text;
+                while (text && g.measureText(text + '…').width > room) text = text.slice(0, -1);
+                return text.trim() + '…';
+            };
+            const end = times[times.length - 1];
+            const span = trendWindowSec || Math.max(10, end);
+            const from = Math.max(0, end - span), to = from + span;
+            const x = t => left + (t - from) / span * (right - left);
+            const first = trendIndexAt(from), last = times.length - 1;
+            const hasCursor = typeof cursorX === 'number' && cursorX >= left && cursorX <= right;
+            const cursorTime = hasCursor ? Math.min(end, from + (cursorX - left) / (right - left) * span) : end;
+            const at = trendIndexAt(cursorTime);
+
+            // Χρόνος: το πολύ 6 γραμμές, σε στρογγυλά βήματα
+            const step = [5, 10, 15, 30, 60, 120].find(n => span / n <= (width < 480 ? 4 : 6)) || 120;
+            g.font = '11px ' + FONT;
+            g.textAlign = 'center';
+            for (let t = Math.ceil(from / step) * step; t <= to; t += step) {
+                g.strokeStyle = theme.grid;
+                g.lineWidth = 1;
+                g.beginPath();
+                g.moveTo(Math.round(x(t)) + 0.5, 0);
+                g.lineTo(Math.round(x(t)) + 0.5, height - AXIS);
+                g.stroke();
+                g.fillStyle = theme.soft;
+                g.fillText(trendClock(t), x(t), height - 7);
+            }
+
+            let top = 0;
+            lanes.forEach(function(lane) {
+                const h = lane.analog ? 58 : 26, bottom = top + h - 3, ceil = top + 4;
+                let min = 0, max = 1;
+                if (lane.analog) {
+                    min = Infinity; max = -Infinity;
+                    for (let i = first; i <= last; i++) {
+                        const v = lane.column[i];
+                        if (v === null) continue;
+                        min = Math.min(min, Number(v)); max = Math.max(max, Number(v));
+                    }
+                    if (min === Infinity) { min = 0; max = 1; }
+                    if (max - min < 1) { const mid = (max + min) / 2; min = mid - 0.5; max = mid + 0.5; }
+                }
+                const y = v => bottom - (Number(v) - min) / (max - min) * (bottom - ceil);
+
+                // Κλιμακωτή γραμμή: η τιμή ισχύει μέχρι την επόμενη αλλαγή
+                const path = new Path2D(), area = new Path2D();
+                let previous = null;
+                for (let i = first; i <= last; i++) {
+                    const v = lane.column[i];
+                    if (v === null) { previous = null; continue; }
+                    const px = Math.max(left, x(times[i]));
+                    if (previous === null) path.moveTo(px, y(v));
+                    else {
+                        if (previous.v !== v && !lane.analog) path.lineTo(px, y(previous.v));
+                        path.lineTo(px, y(v));
+                        if (!lane.analog && previous.v) area.rect(previous.px, ceil, px - previous.px, bottom - ceil);
+                    }
+                    previous = { v, px };
+                }
+                if (!lane.analog) { g.fillStyle = theme.fill; g.fill(area); }
+                g.strokeStyle = lane.analog ? theme.analog : theme.digital;
+                g.lineWidth = 2;
+                g.lineJoin = 'round';
+                g.stroke(path);
+
+                // Όνομα και τιμή (στον δείκτη, αλλιώς η τελευταία)
+                g.textAlign = 'left';
+                g.fillStyle = theme.soft;
+                g.font = '12px ' + FONT;
+                const value = trendValueText(lane.column[at], lane.s.unit);
+                const inline = !lane.analog;
+                g.fillText(fitText(lane.s.label, inline ? left - 14 - g.measureText(value).width - 6 : left - 12), 0, inline ? top + 17 : top + 20);
+                g.fillStyle = theme.text;
+                g.font = '600 ' + (inline ? 12 : 15) + 'px ' + FONT;
+                if (inline) { g.textAlign = 'right'; g.fillText(value, left - 10, top + 17); }
+                else g.fillText(value, 0, top + 41);
+                if (lane.analog) {
+                    g.textAlign = 'left';
+                    g.fillStyle = theme.soft;
+                    g.font = '10px ' + FONT;
+                    g.fillText(trendValueText(max), right + 5, ceil + 7);
+                    g.fillText(trendValueText(min), right + 5, bottom);
+                }
+
+                top += h + GAP;
+                g.strokeStyle = theme.grid;
+                g.lineWidth = 1;
+                g.beginPath();
+                g.moveTo(0, Math.round(top - GAP / 2) + 0.5);
+                g.lineTo(right, Math.round(top - GAP / 2) + 0.5);
+                g.stroke();
+            });
+
+            if (hasCursor) {
+                const cx = x(cursorTime);
+                g.strokeStyle = theme.cursor;
+                g.lineWidth = 1;
+                g.beginPath();
+                g.moveTo(cx, 0);
+                g.lineTo(cx, height - AXIS);
+                g.stroke();
+                const label = trendClock(cursorTime) + '.' + Math.floor(cursorTime * 10 % 10);
+                g.font = '600 11px ' + FONT;
+                const w = g.measureText(label).width + 12;
+                const bx = Math.min(right - w, Math.max(left, cx - w / 2));
+                g.fillStyle = theme.back;
+                g.fillRect(bx - 24, height - AXIS + 2, w + 48, 20); // να μη φαίνονται μισές ώρες δίπλα
+                g.fillStyle = theme.cursor;
+                g.fillRect(bx, height - AXIS + 2, w, 18);
+                g.fillStyle = theme.back;
+                g.textAlign = 'center';
+                g.fillText(label, bx + w / 2, height - 7);
+            }
+            return true;
+        }
+
+        function renderTrend() {
+            if (!trendIsOpen()) return;
+            const canvas = document.getElementById('trendCanvas');
+            const width = canvas.parentElement.clientWidth;
+            const drawn = drawTrend(canvas, width, TREND_DARK, trendCursor);
+            canvas.style.display = drawn ? 'block' : 'none';
+            const empty = document.getElementById('trendEmpty');
+            empty.style.display = drawn ? 'none' : 'block';
+            if (!drawn) empty.textContent = trendData.times.length || simulationRunning
+                ? tr('Choose at least one signal.', 'Διάλεξε τουλάχιστον ένα σήμα.')
+                : tr('Press Start to record the values over time.', 'Πάτησε Έναρξη για να καταγραφούν οι τιμές στον χρόνο.');
+        }
+
+        function exportTrendCsv() {
+            const signals = chosenTrendSignals(trendSignals()).filter(s => trendData.values[s.key]);
+            if (!signals.length || !trendData.times.length) {
+                showAlert(tr('Nothing recorded yet', 'Δεν υπάρχουν καταγραφές ακόμα'), 'warning');
+                return;
+            }
+            // Το ελληνικό Excel θέλει ; ανάμεσα και κόμμα στα δεκαδικά
+            const greek = currentLang === 'gr', sep = greek ? ';' : ',';
+            const number = v => greek ? String(v).replace('.', ',') : String(v);
+            const cell = v => v === null || v === undefined ? '' : typeof v === 'boolean' ? (v ? '1' : '0') : number(Math.round(v * 1000) / 1000);
+            const text = t => '"' + t.replace(/"/g, '""') + '"';
+            const rows = [[text(tr('Time (s)', 'Χρόνος (s)'))].concat(signals.map(s => text(s.label + (s.unit ? ` (${s.unit})` : '')))).join(sep)];
+            trendData.times.forEach((t, i) => rows.push([number(t.toFixed(1))].concat(signals.map(s => cell(trendData.values[s.key][i]))).join(sep)));
+            const url = URL.createObjectURL(new Blob(['\ufeff' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+            downloadFile('iot-trend.csv', url);
+            setTimeout(() => URL.revokeObjectURL(url), 10000);
+        }
+
+        function initTrend() {
+            const canvas = document.getElementById('trendCanvas');
+            const move = e => { trendCursor = e.clientX - canvas.getBoundingClientRect().left; renderTrend(); };
+            canvas.addEventListener('pointerdown', move);
+            canvas.addEventListener('pointermove', move);
+            canvas.addEventListener('pointerleave', function(e) {
+                if (e.pointerType !== 'mouse') return; // στην αφή ο δείκτης μένει να τον διαβάσεις
+                trendCursor = null;
+                renderTrend();
+            });
+            window.addEventListener('resize', renderTrend);
+        }
+
         // ==================== PNG EXPORT ====================
         // Όλο το σχέδιο στο 100%, ό,τι zoom κι αν έχει η οθόνη.
         // forPaper: άσπρο φόντο και κομμένο στα εξαρτήματα.
@@ -6952,18 +7425,25 @@ END IF`);
                 const scripts = placedComponents.filter(c => c.componentId === 'plc').map(c =>
                     `<h2>${tr('Script', 'Script')}: ${escapeHtml(c.name)}</h2><pre>${escapeHtml(c.plcScript)}</pre>`).join('');
 
+                let trendImage = '';
+                if (trendIsOpen() && trendData.times.length) {
+                    const paper = document.createElement('canvas');
+                    if (drawTrend(paper, 1100, TREND_PAPER)) trendImage = `<h2>${tr('Trend', 'Γράφημα')}</h2><img alt="" src="${paper.toDataURL()}">`;
+                }
+
                 const sheet = document.getElementById('printSheet');
                 sheet.innerHTML = `
                     <header><h1>${escapeHtml(info.name)}</h1><span>${new Date().toLocaleDateString(currentLang === 'gr' ? 'el-GR' : 'en-GB')}</span></header>
                     ${info.description ? `<p class="print-desc">${escapeHtml(info.description)}</p>` : ''}
                     <img alt="" src="${image.toDataURL()}">
-                    ${rows || timers || scripts ? `<section class="print-lists">
+                    ${rows || timers || scripts || trendImage ? `<section class="print-lists">
+                        ${trendImage}
                         ${rows ? `<h2>${tr('Connections', 'Συνδέσεις')}</h2><table><thead><tr><th>#</th><th>${tr('Source', 'Πηγή')}</th><th>${tr('Target', 'Στόχος')}</th><th>${tr('Logic', 'Λογική')}</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
                         ${timers ? `<h2>${tr('Timers', 'Χρονοδιακόπτες')}</h2><ul>${timers}</ul>` : ''}
                         ${scripts}
                     </section>` : ''}
                     <footer><span>IoT Simulator</span><span>ai-automation.gr/iot-simulator</span></footer>`;
-                await sheet.querySelector('img').decode();
+                await Promise.all(Array.from(sheet.querySelectorAll('img')).map(img => img.decode()));
 
                 document.body.classList.add('printing');
                 window.addEventListener('afterprint', function() {
@@ -7026,6 +7506,8 @@ END IF`);
                 toggleSimulation();
             }
             applyZoom(1);
+            trendSelected = null;
+            clearTrend();
             updateStatusMessage();
             return true;
         }
@@ -8152,6 +8634,8 @@ END IF`);
         function updateStats() {
             document.getElementById('componentsCount').textContent = placedComponents.length;
             document.getElementById('connectionsCount').textContent = connections.length;
+            renderTrendPicker();
+            if (!simulationRunning) renderTrend();
             requestConnectionLines();
             // Every call site that mutates placedComponents/connections already
             // calls updateStats() right after, so hooking the connections-list
@@ -8467,7 +8951,8 @@ END IF`);
                     target: conn.target,
                     targetAction: conn.targetAction,
                     condition: conn.condition
-                }))
+                })),
+                trend: { open: trendIsOpen(), window: trendWindowSec, signals: trendSelected }
             };
         }
 
@@ -8717,6 +9202,12 @@ END IF`);
                     if (!isNaN(n) && n > connectionCounter) connectionCounter = n;
                 }
             });
+
+            const trend = (data && data.trend) || {};
+            trendSelected = Array.isArray(trend.signals) ? trend.signals : null;
+            if (TREND_WINDOWS.includes(trend.window)) trendWindowSec = trend.window;
+            document.getElementById('trendWindow').value = trendWindowSec;
+            toggleTrend(!!trend.open);
 
             updateStats();
             updateConnectButtonState();
