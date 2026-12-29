@@ -2455,6 +2455,9 @@
         }
 
         @media (max-width: 360px) {
+            #headerTitle {
+                font-size: 18px;
+            }
             .workspace-controls .btn-icon {
                 display: none;
             }
@@ -2483,7 +2486,7 @@
         </script>
         <div class="logo">
             <span class="logo-icon">⚡</span>
-            <span id="headerTitle">IoT Builder</span>
+            <span id="headerTitle">IoT Simulator</span>
         </div>
 
         <!-- Backend Status Indicator -->
@@ -5434,7 +5437,7 @@
         // ==================== TRANSLATIONS ====================
         const translations = {
             en: {
-                headerTitle: 'IoT Builder',
+                headerTitle: 'IoT Simulator',
                 langText: 'Ελληνικά',
                 authBtnText: 'Sign In',
                 logoutText: 'Logout',
@@ -5503,7 +5506,7 @@
 				resetSubmitBtnText: 'Set New Password'
             },
             gr: {
-                headerTitle: 'IoT Builder',
+                headerTitle: 'IoT Simulator',
                 langText: 'English',
                 authBtnText: 'Σύνδεση',
                 logoutText: 'Αποσύνδεση',
@@ -7836,7 +7839,7 @@ END IF`);
 
             try {
                 const image = await renderDiagram(true);
-                const info = currentProjectInfo || { name: 'IoT Builder', description: '' };
+                const info = currentProjectInfo || { name: 'IoT Simulator', description: '' };
                 const nameOf = id => escapeHtml(getComponentInstanceById(id).name);
 
                 const rows = connections.map((conn, i) => {
